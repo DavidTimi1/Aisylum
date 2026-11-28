@@ -189,12 +189,25 @@ export const isSupportedFileType = (file: File): boolean => {
     'image/gif',
     'image/bmp',
     'image/tiff',
-    'image/webp'
+    'image/webp',
+    'audio/mpeg',
+    'audio/mp3',
+    'audio/wav',
+    'audio/x-wav',
+    'audio/ogg',
+    'audio/webm',
+    'audio/x-m4a',
+    'audio/m4a',
+    'video/mp4',
+    'video/webm',
+    'video/ogg',
+    'video/mpeg'
   ];
 
   const supportedExtensions = [
     '.pdf', '.docx', '.txt',
-    '.jpg', '.jpeg', '.png', '.gif', '.bmp', '.tiff', '.webp'
+    '.jpg', '.jpeg', '.png', '.gif', '.bmp', '.tiff', '.webp',
+    '.mp3', '.wav', '.m4a', '.ogg', '.mp4', '.webm', '.mpeg'
   ];
 
   const fileName = file.name.toLowerCase();
@@ -214,6 +227,8 @@ export const getFileTypeName = (file: File): string => {
   if (type.includes('wordprocessingml') || name.endsWith('.docx')) return 'Word Document';
   if (type === 'text/plain' || name.endsWith('.txt')) return 'Text File';
   if (type.startsWith('image/')) return 'Image File';
+  if (type.startsWith('audio/')) return 'Audio Recording';
+  if (type.startsWith('video/')) return 'Video Recording';
 
   return 'Document';
 };

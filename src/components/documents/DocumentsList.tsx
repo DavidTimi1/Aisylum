@@ -50,7 +50,7 @@ const DocumentsList: React.FC<Props> = ({ documents, onView, onDelete, onUpload 
           id="file-upload-empty"
           type="file"
           multiple
-          accept=".pdf,.txt,.docx,image/*"
+          accept=".pdf,.txt,.docx,image/*,audio/*,video/*"
           onChange={onUpload}
           className="hidden"
         />

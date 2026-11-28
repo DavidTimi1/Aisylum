@@ -62,7 +62,7 @@ const DocumentsActions: React.FC<Props> = ({
           id="file-upload"
           type="file"
           multiple
-          accept=".pdf,.txt,.docx,image/*"
+          accept=".pdf,.txt,.docx,image/*,audio/*,video/*"
           onChange={onUpload}
           className="hidden"
         />
