@@ -8,7 +8,7 @@ import AddEditWordDialog from "./AddEditWordDialog";
 import { Button } from '@/components/ui/button';
 
 export default function VocabularyList() {
-  const { items, loading, refresh, add, delete: deleteItem } = useVocabulary();
+  const { items, loading, refresh, delete: deleteItem } = useVocabulary();
   const [query, setQuery] = useState("");
   const [openAdd, setOpenAdd] = useState(false);
   const [editItem, setEditItem] = useState<VocabItem | null>(null);

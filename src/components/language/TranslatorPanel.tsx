@@ -2,7 +2,10 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { errorToast } from "@/hooks/use-toast";
 import { autoTranslate, useLanguageStore } from "@/stores/languageStore";
-import { ChevronDownIcon, ChevronUpIcon, Loader2Icon } from "lucide-react";
+import { ChevronDownIcon, ChevronUpIcon, Loader2Icon, MicIcon, Volume2Icon } from "lucide-react";
+import { listenOnce, speakText } from "@/lib/speech";
+import { toast } from "sonner";
+import { MarkdownText } from "@/components/ui/markdown-text";
 
 export default function TranslatorPanel() {
   const [input, setInput] = useState("");
@@ -10,6 +13,7 @@ export default function TranslatorPanel() {
   const [isLoading, setIsLoading] = useState(false);
   const { dictionary, storeInDictionary } = useLanguageStore();
   const [openIndex, setOpenIndex] = useState<number | null>(null);
+  const [isListening, setIsListening] = useState(false);
 
   const toggleOpen = (idx: number) => {
     setOpenIndex(openIndex === idx ? null : idx);
@@ -20,24 +24,36 @@ export default function TranslatorPanel() {
       <h2 className="text-2xl font-semibold text-foreground mb-4 montserrat-font">Translator</h2>
       <div className="mb-4">
         <textarea
-          className="textarea w-full mb-2 border rounded-lg p-4"
+          className="textarea w-full mb-2 border rounded-lg p-4 bg-background/50 focus:outline-none focus:ring-2 focus:ring-primary/40"
           placeholder="Enter text to translate..."
           value={input}
           onChange={(e) => setInput(e.target.value)}
         />
-        <Button onClick={handleTranslate} disabled={isLoading}>
-          {
-            isLoading ? (
-              <Loader2Icon className="w-5 h-5 animate-spin" />
+        <div className="flex gap-2">
+          <Button onClick={handleTranslate} disabled={isLoading || !input}>
+            {isLoading ? (
+              <Loader2Icon className="w-5 h-5 animate-spin mr-1" />
+            ) : null}
+            Translate to English
+          </Button>
+          <Button variant="outline" onClick={handleVoiceInput} disabled={isListening}>
+            {isListening ? (
+              <Loader2Icon className="w-5 h-5 animate-spin mr-1" />
             ) : (
-              "Translate"
-            )
-          }
-        </Button>
+              <MicIcon className="w-5 h-5 mr-1" />
+            )}
+            {isListening ? "Listening..." : "Voice Input"}
+          </Button>
+        </div>
       </div>
       {translation && (
-        <div className="p-3 bg-background/50 border border-foreground/10 rounded-lg">
-          <p className="text-foreground">{translation}</p>
+        <div className="p-4 bg-background/50 border border-foreground/10 rounded-lg flex items-center justify-between gap-4">
+          <div className="text-foreground flex-1">
+            <MarkdownText content={translation} />
+          </div>
+          <Button variant="ghost" size="icon" onClick={handlePlayTranslation} className="shrink-0">
+            <Volume2Icon className="w-5 h-5" />
+          </Button>
         </div>
       )}
 
@@ -76,6 +92,28 @@ export default function TranslatorPanel() {
     </div>
   );
 
+  async function handleVoiceInput() {
+    setIsListening(true);
+    try {
+      const res = await listenOnce("en-US", 5000);
+      setInput((prev) => (prev ? prev + " " + res.transcript : res.transcript));
+      toast.success("Voice captured!");
+    } catch {
+      toast.error("Speech recognition failed or timed out.");
+    } finally {
+      setIsListening(false);
+    }
+  }
+
+  async function handlePlayTranslation() {
+    if (!translation) return;
+    try {
+      await speakText(translation, "en-US");
+    } catch {
+      toast.error("Text-to-speech failed");
+    }
+  }
+
   async function handleTranslate() {
     if (!input) return 
     setIsLoading(true);
@@ -87,7 +125,7 @@ export default function TranslatorPanel() {
       setInput("");
 
     } catch (error) {
-      errorToast("Error Translating", error.message)
+      errorToast("Error Translating", (error as Error).message)
 
     } finally {
       setIsLoading(false);

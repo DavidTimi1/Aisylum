@@ -5,7 +5,7 @@ const DB_NAME = "Aisylum DB";
 const DB_VERSION = 3;
 
 // Initialize IndexedDB
-export const initDB = () => {
+export const initDB = (): Promise<IDBDatabase> => {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
 
@@ -13,7 +13,9 @@ export const initDB = () => {
     request.onsuccess = () => resolve(request.result);
 
     request.onupgradeneeded = (event) => {
-      const db = event.target.result!;
+      const target = event.target as IDBOpenDBRequest | null;
+      if (!target) return;
+      const db = target.result;
 
       // Create chats store
       if (!db.objectStoreNames.contains("chats")) {
@@ -23,7 +25,7 @@ export const initDB = () => {
 
       // Create messages store
       if (db.objectStoreNames.contains("messages")) {
-        const messagesStore = event.target.transaction!.objectStore("messages");
+        const messagesStore = target.transaction!.objectStore("messages");
 
         if (messagesStore.indexNames.contains("chatId")) {
           messagesStore.deleteIndex("chatId");
@@ -64,7 +66,7 @@ export const initDB = () => {
 
 
 // Wrap any IDBRequest into a Promise
-export function IDBPromise<T = any>(request: IDBRequest<T>): Promise<T> {
+export function IDBPromise<T = unknown>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
@@ -78,15 +80,15 @@ export const getAllDocuments = async (): Promise<Document[]> => {
 
   const tx = db.transaction('documents', 'readonly');
   const store = tx.objectStore('documents');
-  return await IDBPromise(store.getAll()) as Document[];
+  return await IDBPromise<Document[]>(store.getAll());
 };
 
-export const saveDocument = async (doc: Document) => {
+export const saveDocument = async (doc: Document): Promise<number> => {
   const db = await initDB();
 
   const tx = db.transaction('documents', 'readwrite');
   const store = tx.objectStore('documents');
-  return await IDBPromise(store.put(doc));
+  return (await IDBPromise<IDBValidKey>(store.put(doc))) as number;
 };
 
 export const deleteDocument = async (id: number) => {

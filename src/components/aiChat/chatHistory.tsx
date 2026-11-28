@@ -1,7 +1,7 @@
 import { SidebarOpenIcon, MessageSquareIcon, Trash2Icon, SidebarCloseIcon, PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useChats } from "@/hooks/use-chat";
-import { forwardRef, useEffect, useImperativeHandle, useState } from "react";
+import { forwardRef, useImperativeHandle, useState } from "react";
 import { formatDistanceToNow } from 'date-fns';
 import { rateLimit } from "@/lib/utils";
 import useActivityStore from "@/stores/activityStore";
@@ -11,25 +11,31 @@ export interface ChatHistoryProps {
   setActiveChat: (id: number | undefined) => void;
 }
 
-type triggerHandler = {
+export type triggerHandler = {
   refreshChats: () => void;
-  sentMessageCallback: () => void;
+  sentMessageCallback: (chatId?: number) => void;
 };
 
-export const ChatHistory = forwardRef<triggerHandler>((props, ref) => {
-  const { activeChat, setActiveChat } = props as ChatHistoryProps;
-  const { chats, loaded: loadedChats, loading, addChat, deleteChat, refreshChats } = useChats();
+export const ChatHistory = forwardRef<triggerHandler, ChatHistoryProps>((props, ref) => {
+  const { activeChat, setActiveChat } = props;
+  const { chats, loading, deleteChat, refreshChats } = useChats();
   const { addChatActivity } = useActivityStore();
   const [isOpen, setIsOpen] = useState(false);
   const timePast = (date: Date | number) => formatDistanceToNow(date, { addSuffix: true });
-  const activeChatName = chats.find( c => c.id === activeChat )?.name;
-  const emptyChat = chats.find( c => !c.hasMessages && c.name === "New Chat" );
 
-  useEffect(() => {
-    if (loadedChats && !emptyChat){
-      createNewChat();
-    }
-  }, [loadedChats]);
+  function startBlankChat() {
+    setActiveChat(undefined);
+    setIsOpen(false);
+  }
+
+  function sentMessageCallback(targetChatId?: number) {
+    const id = targetChatId ?? activeChat;
+    if (!id) return;
+
+    const chatName = chats.find(c => c.id === id)?.name || "New Chat";
+    addChatActivity(id, chatName);
+    refreshChats();
+  }
 
   // Expose functions to parent via ref
   useImperativeHandle(ref, () => ({
@@ -37,7 +43,7 @@ export const ChatHistory = forwardRef<triggerHandler>((props, ref) => {
     sentMessageCallback
   }));
 
-  const handleNewChat = rateLimit( createNewChat, 1000);
+  const handleNewChat = rateLimit(() => startBlankChat(), 300);
 
   return (
     <div className="h-full relative">
@@ -58,7 +64,11 @@ export const ChatHistory = forwardRef<triggerHandler>((props, ref) => {
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-lg font-semibold text-foreground">Chat History</h2>
             <div className="flex items-center gap-2">
-              <Button size="sm" variant="outline" onClick={handleNewChat}>
+              <Button
+                size="sm"
+                variant={activeChat === undefined ? "default" : "outline"}
+                onClick={handleNewChat}
+              >
                 <PlusIcon className="h-4 w-4" />
                 New Chat
               </Button>
@@ -73,11 +83,11 @@ export const ChatHistory = forwardRef<triggerHandler>((props, ref) => {
               </div>
             ) : chats.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full text-center space-y-3 py-8">
-                <div className="h-12 w-12 rounded-full bg-accent/10 flex items-center justify-center">
-                  <MessageSquareIcon className="h-6 w-6 text-accent" />
+                <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center">
+                  <MessageSquareIcon className="h-6 w-6 text-primary" />
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  No conversations yet. Start a new chat to begin.
+                  No conversations yet. Send a message to start a chat.
                 </p>
               </div>
             ) : (
@@ -89,8 +99,8 @@ export const ChatHistory = forwardRef<triggerHandler>((props, ref) => {
                     setIsOpen(false);
                   }}
                   className={`group flex items-start justify-between gap-2 p-3 rounded-md cursor-pointer transition-colors ${activeChat === chat.id
-                      ? "bg-white shadow-sm"
-                      : "bg-zinc-100 hover:bg-white"
+                    ? "bg-white shadow-sm"
+                    : "bg-zinc-100 hover:bg-white"
                     }`}
                 >
                   <div className="flex-1 min-w-0">
@@ -132,36 +142,12 @@ export const ChatHistory = forwardRef<triggerHandler>((props, ref) => {
     </div>
   );
 
-  async function createNewChat(force?: boolean) {
-    const hasUnusedSession = !!emptyChat;
-
-    if (!force && chats.length && hasUnusedSession) {
-      setActiveChat(emptyChat.id);
-      setIsOpen(false);
-      return null;
-    }
-
-    const chatName = "New Chat";
-    const chatID = await addChat(chatName);
-    if (chatID) {
-      setActiveChat(chatID);
-      setIsOpen(false);
-    }
-    return chatID
-  }
-
-  function sentMessageCallback(){
-    if (!activeChat) return 
-    
-    addChatActivity(activeChat, activeChatName!);
-  }
-  
-  function handleDeleteChat(id: number, e: React.MouseEvent){
+  function handleDeleteChat(id: number, e: React.MouseEvent) {
     e.stopPropagation();
     deleteChat(id);
-    if (id === activeChat){
-      createNewChat(true);
+    if (id === activeChat) {
+      setActiveChat(undefined);
     }
-  };
+  }
 
 });

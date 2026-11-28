@@ -1,11 +1,10 @@
-
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
 
-const fetchAPI = (...args: any[]) => fetch(`${API_BASE_URL}${args[0]}`, ...args.slice(1));
+const fetchAPI = (path: string, init?: RequestInit) => fetch(`${API_BASE_URL}${path}`, init);
 
 export async function callRemotePromptAPI({ prompt, history, systemPrompt }: {
     prompt: string;
-    history?: any[];
+    history?: Array<{ role: string; content: string }>;
     systemPrompt?: string;
 }) {
     const response = await fetchAPI('/api/prompt', {
@@ -84,6 +83,57 @@ export async function callRemoteTranslateAPI(text: string, targetLanguage: strin
         const msg = await response.text();
         console.error('Remote translation failed:', response.status, msg);
         return text; // fallback to original text
+    }
+
+    const data = await response.json();
+    return data.response ?? text;
+}
+
+
+export async function callRemoteTranscribeAPI(fileData: string, mimeType: string): Promise<string> {
+    const response = await fetchAPI('/api/transcribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fileData, mimeType }),
+    });
+
+    if (!response.ok) {
+        const msg = await response.text();
+        throw new Error(`Remote transcription failed: ${response.status} ${msg}`);
+    }
+
+    const data = await response.json();
+    return data.response;
+}
+
+
+export async function callRemoteProofreadAPI(text: string): Promise<string> {
+    const response = await fetchAPI('/api/proofreader', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+    });
+
+    if (!response.ok) {
+        const msg = await response.text();
+        throw new Error(`Remote proofreading failed: ${response.status} ${msg}`);
+    }
+
+    const data = await response.json();
+    return data.response;
+}
+
+
+export async function callRemoteRewriteAPI(text: string, options: Record<string, unknown> = {}): Promise<string> {
+    const response = await fetchAPI('/api/rewriter', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, options }),
+    });
+
+    if (!response.ok) {
+        const msg = await response.text();
+        throw new Error(`Remote rewrite failed: ${response.status} ${msg}`);
     }
 
     const data = await response.json();

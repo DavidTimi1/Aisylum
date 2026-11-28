@@ -166,9 +166,9 @@ export default function AddEditWordDialog({ open, editItem, onClose, onSaved }: 
       source: { area: "manual" },
     };
     if (editItem?.id) {
-      await service.updateVocab(editItem.id, payload as any);
+      await service.updateVocab(editItem.id, payload);
     } else {
-      await service.addVocab(payload as any);
+      await service.addVocab(payload);
     }
     onSaved?.();
   }

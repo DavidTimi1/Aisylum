@@ -1,4 +1,3 @@
-
 export type AIAvailability = 'unavailable' | 'downloadable' | 'downloading' | 'available';
 
 export interface AICapabilities {
@@ -13,36 +12,110 @@ interface DownloadProgressEvent {
     total: number;
 }
 
+export interface DownloadMonitorTarget {
+    addEventListener(type: 'downloadprogress', listener: (e: DownloadProgressEvent) => void): void;
+}
+
+export interface AIAvailabilityOptions {
+    sourceLanguage?: string;
+    targetLanguage?: string;
+}
+
+export async function downloadAIModel(
+    apiName: string,
+    onProgress?: (progress: number) => void,
+    langOptions?: AIAvailabilityOptions
+): Promise<boolean> {
+    const api = getWindowAI(apiName);
+    if (!api || typeof api.create !== 'function') {
+        throw new Error(`${apiName} API is not supported in this browser`);
+    }
+
+    const monitor = onProgress
+        ? createDownloadMonitor((loaded, total) => {
+            onProgress(total > 0 ? loaded / total : 0);
+        })
+        : undefined;
+
+    const options: Record<string, unknown> = {};
+    if (monitor) {
+        options.monitor = monitor;
+    }
+
+    if (apiName === AI_APIS.TRANSLATOR) {
+        options.sourceLanguage = langOptions?.sourceLanguage || 'en';
+        options.targetLanguage = langOptions?.targetLanguage || 'es';
+    } else if (apiName === AI_APIS.PROMPT) {
+        const targetLang = langOptions?.targetLanguage || 'en';
+        options.expectedOutputs = [{ type: 'text', languages: [targetLang] }];
+    }
+
+    const session = (await api.create(options)) as { destroy?: () => void } | undefined;
+    if (onProgress) {
+        onProgress(1);
+    }
+    if (session && typeof session.destroy === 'function') {
+        session.destroy();
+    }
+    return true;
+}
+
 export interface AISession {
-    prompt(input: string, args?: any): Promise<string>;
-    promptStreaming(input: string): ReadableStream;
+    prompt(input: string, args?: Record<string, unknown>): Promise<string>;
+    promptStreaming?(input: string): ReadableStream<string>;
     destroy(): void;
 }
 
 
-export enum AI_APIS {
-    PROMPT = 'LanguageModel',
-    SUMMARIZER = 'Summarizer',
-    WRITER = 'Writer',
-    REWRITER = 'Rewriter',
-    TRANSLATOR = 'Translator',
-    LANGUAGE_DETECTOR = 'LanguageDetector',
-    PROOFREADER = 'Proofreader'
+export const AI_APIS = {
+    PROMPT: 'LanguageModel',
+    SUMMARIZER: 'Summarizer',
+    WRITER: 'Writer',
+    REWRITER: 'Rewriter',
+    TRANSLATOR: 'Translator',
+    LANGUAGE_DETECTOR: 'LanguageDetector',
+    PROOFREADER: 'Proofreader'
+} as const;
+
+export type AI_API_NAME = (typeof AI_APIS)[keyof typeof AI_APIS];
+
+interface WindowAIApi {
+    availability(options?: Record<string, unknown>): Promise<AIAvailability>;
+    params?(): Promise<{ defaultTemperature: number; defaultTopK: number }>;
+    create(options?: Record<string, unknown>): Promise<unknown>;
 }
 
+const getWindowAI = (apiName: string): WindowAIApi | undefined => {
+    return (window as unknown as Record<string, WindowAIApi | undefined>)[apiName];
+};
 
 
-export const checkAIAvailability = async (apiName: string) => {
-    const isSupported = apiName in window;
-    const availability = isSupported ?
-        apiName === AI_APIS.TRANSLATOR ?
-            await window[apiName].availability({
-                sourceLanguage: 'en',   // BCP-47 code of source language (optional)
-                targetLanguage: 'es',   // BCP-47 code of target language (optional)
-            }) :
-            await window[apiName].availability() : 'unavailable';
+export const checkAIAvailability = async (
+    apiName: string,
+    langOptions?: AIAvailabilityOptions
+): Promise<AIAvailability> => {
+    const api = getWindowAI(apiName);
+    if (!api || typeof api.availability !== 'function') {
+        return 'unavailable';
+    }
 
-    return availability as AIAvailability;
+    let availability: AIAvailability;
+    if (apiName === AI_APIS.TRANSLATOR) {
+        const sourceLanguage = langOptions?.sourceLanguage || 'en';
+        const targetLanguage = langOptions?.targetLanguage || 'es';
+        const effectiveTarget = sourceLanguage === targetLanguage
+            ? (sourceLanguage === 'en' ? 'es' : 'en')
+            : targetLanguage;
+        availability = await api.availability({
+            sourceLanguage,
+            targetLanguage: effectiveTarget,
+        });
+    } else {
+        availability = await api.availability({
+            language: langOptions?.targetLanguage || 'en'
+        });
+    }
+    return availability;
 };
 
 /**
@@ -50,7 +123,7 @@ export const checkAIAvailability = async (apiName: string) => {
  * (Chrome's current implementation returns cumulative text)
  */
 export async function* streamToIncrementalChunks(
-    stream: ReadableStream
+    stream: ReadableStream<string>
 ): AsyncGenerator<string> {
     const reader = stream.getReader();
     let previousText = '';
@@ -79,7 +152,7 @@ export async function* streamToIncrementalChunks(
 export function createDownloadMonitor(
     onProgress: (loaded: number, total: number) => void
 ) {
-    return (m: any) => {
+    return (m: DownloadMonitorTarget) => {
         m.addEventListener('downloadprogress', (e: DownloadProgressEvent) => {
             onProgress(e.loaded, e.total);
         });
@@ -100,17 +173,13 @@ export async function createChatSession(
     options: PromptOptions
 ): Promise<AISession> {
     const isAvailable = await checkAIAvailability(AI_APIS.PROMPT) === 'available';
-    const LanguageModel = (window as any).LanguageModel;
+    const LanguageModel = getWindowAI(AI_APIS.PROMPT);
 
-    if (!isAvailable) {
+    if (!isAvailable || !LanguageModel) {
         throw new Error('Prompt API not available');
     }
 
-    const params = await LanguageModel.params();
-
-    return await LanguageModel.create({
-        temperature: Math.max(params.defaultTemperature * 1.2, 2.0),
-        topK: params.defaultTopK,
+    return (await LanguageModel.create({
         expectedOutputs: [
             { type: "text", languages: ['en'] }
         ],
@@ -121,7 +190,7 @@ export async function createChatSession(
                 : []),
             ...options.history
         ]
-    });
+    })) as AISession;
 }
 
 /**
@@ -131,6 +200,11 @@ export async function* streamAIResponse(
     session: AISession,
     message: string
 ): AsyncGenerator<string> {
+    if (!session.promptStreaming) {
+        const res = await session.prompt(message);
+        yield res;
+        return;
+    }
     const stream = session.promptStreaming(message);
     yield* streamToIncrementalChunks(stream);
 }
@@ -148,7 +222,7 @@ export interface SummarizerOptions {
 
 export interface AISummarizer {
     summarize(text: string, options?: SummarizerOptions): Promise<string>;
-    summarizeStreaming(text: string, options?: SummarizerOptions): ReadableStream;
+    summarizeStreaming(text: string, options?: SummarizerOptions): ReadableStream<string>;
     destroy(): void;
 }
 
@@ -160,13 +234,13 @@ export async function createSummarizer(
     onDownloadProgress?: (progress: number) => void
 ) {
     const isAvailable = await checkAIAvailability(AI_APIS.SUMMARIZER) === 'available';
-    const Summarizer = (window as any).Summarizer;
+    const Summarizer = getWindowAI(AI_APIS.SUMMARIZER);
 
-    if (!isAvailable) {
+    if (!isAvailable || !Summarizer) {
         throw new Error('Summarizer API not available');
     }
 
-    const summarizerOptions: any = {
+    const summarizerOptions: Record<string, unknown> = {
         type: options.type || 'tl;dr',
         format: options.format || 'plain-text',
         length: options.length || 'medium',
@@ -209,9 +283,9 @@ export async function detectLanguage(
     onDownloadProgress?: (progress: number) => void
 ) {
     const isAvailable = await checkAIAvailability(AI_APIS.LANGUAGE_DETECTOR) === 'available';
-    const LanguageDetector = (window as any).LanguageDetector;
+    const LanguageDetector = getWindowAI(AI_APIS.LANGUAGE_DETECTOR);
 
-    if (!isAvailable) {
+    if (!isAvailable || !LanguageDetector) {
         throw new Error('LanguageDetector API not available');
     }
 
@@ -227,12 +301,12 @@ export async function detectLanguage(
 
     // 3. Initialize the model (only once)
     if (!languageDetectorInstance) {
-        languageDetectorInstance = await LanguageDetector.create({
+        languageDetectorInstance = (await LanguageDetector.create({
             monitor,
-        });
+        })) as LanguageDetectorSession;
     }
 
-    const results = await languageDetectorInstance.detect(text) as LanguageDetectionResult[];
+    const results = await languageDetectorInstance.detect(text);
     return results.slice(0, topResults);
 }
 
@@ -251,7 +325,7 @@ export async function getPrimaryLanguage(text: string) {
 
 export interface TranslatorSession {
     translate(text: string): Promise<string>;
-    translateStreaming(text: string): ReadableStream;
+    translateStreaming(text: string): ReadableStream<string>;
     destroy(): void;
 }
 
@@ -271,12 +345,12 @@ export async function translateText(
     options: TranslatorOptions,
     onDownloadProgress?: (progress: number) => void
 ): Promise<string> {
-    if (!(AI_APIS.TRANSLATOR in window)) {
+    const Translator = getWindowAI(AI_APIS.TRANSLATOR);
+    if (!Translator) {
         throw new Error('Translator API not supported');
     }
-    const Translator = (window as any)[AI_APIS.TRANSLATOR];
 
-    const translatorOptions: any = {
+    const translatorOptions: Record<string, unknown> = {
         sourceLanguage: options.sourceLanguage,
         targetLanguage: options.targetLanguage,
     };
@@ -289,10 +363,11 @@ export async function translateText(
     }
 
     if (keyValue in TranslatorCache) {
-        onDownloadProgress && onDownloadProgress(1);
-
+        if (onDownloadProgress) {
+            onDownloadProgress(1);
+        }
     } else {
-        const buffer = await Translator.create(translatorOptions);
+        const buffer = (await Translator.create(translatorOptions)) as TranslatorSession;
         TranslatorCache[keyValue] = buffer;
     }
     const translator = TranslatorCache[keyValue];
@@ -312,6 +387,11 @@ export interface WriterOptions {
     sharedContext?: string;
 }
 
+interface WriterSession {
+    write(prompt: string): Promise<string>;
+    destroy(): void;
+}
+
 /**
  * Generate new content
  */
@@ -320,11 +400,12 @@ export async function writeContent(
     options: WriterOptions = {},
     onDownloadProgress?: (progress: number) => void
 ): Promise<string> {
-    if (!('Writer' in window)) {
+    const Writer = getWindowAI(AI_APIS.WRITER);
+    if (!Writer) {
         throw new Error('Writer API not supported');
     }
 
-    const writerOptions: any = {
+    const writerOptions: Record<string, unknown> = {
         tone: options.tone || 'neutral',
         format: options.format || 'plain-text',
         length: options.length || 'medium',
@@ -340,7 +421,7 @@ export async function writeContent(
         });
     }
 
-    const writer = await (window as any).Writer.create(writerOptions);
+    const writer = (await Writer.create(writerOptions)) as WriterSession;
     const result = await writer.write(prompt);
     writer.destroy();
     return result;
@@ -358,6 +439,10 @@ export interface RewriterOptions {
     language?: string;
 }
 
+interface RewriterSession {
+    rewrite(text: string): Promise<string>;
+    destroy(): void;
+}
 
 /**
  * Rewrite existing text
@@ -367,11 +452,12 @@ export async function createRewriter(
     options: RewriterOptions = {},
     onDownloadProgress?: (progress: number) => void
 ) {
-    if (!('Rewriter' in window)) {
+    const Rewriter = getWindowAI(AI_APIS.REWRITER);
+    if (!Rewriter) {
         throw new Error('Rewriter API not supported');
     }
 
-    const rewriterOptions: any = {
+    const rewriterOptions: Record<string, unknown> = {
         tone: options.tone || 'as-is',
         format: options.format || 'as-is',
         length: options.length || 'as-is',
@@ -393,7 +479,7 @@ export async function createRewriter(
         });
     }
 
-    const rewriter = await (window as any).Rewriter.create(rewriterOptions);
+    const rewriter = (await Rewriter.create(rewriterOptions)) as RewriterSession;
     const result = await rewriter.rewrite(text);
     rewriter.destroy();
     return result;
@@ -407,11 +493,12 @@ export async function rewriteText(
     options: RewriterOptions = {},
     onDownloadProgress?: (progress: number) => void
 ): Promise<string> {
-    if (!('Rewriter' in window)) {
+    const Rewriter = getWindowAI(AI_APIS.REWRITER);
+    if (!Rewriter) {
         throw new Error('Rewriter API not supported');
     }
 
-    const rewriterOptions: any = {
+    const rewriterOptions: Record<string, unknown> = {
         tone: options.tone || 'as-is',
         format: options.format || 'as-is',
         length: options.length || 'as-is',
@@ -432,7 +519,7 @@ export async function rewriteText(
         });
     }
 
-    const rewriter = await (window as any).Rewriter.create(rewriterOptions);
+    const rewriter = (await Rewriter.create(rewriterOptions)) as RewriterSession;
     const result = await rewriter.rewrite(text);
     rewriter.destroy();
     return result;
@@ -452,6 +539,11 @@ export interface ProofreadingResult {
     }>;
 }
 
+interface ProofreaderSession {
+    proofread(text: string): Promise<ProofreadingResult>;
+    destroy(): void;
+}
+
 /**
  * Proofread text
  */
@@ -460,11 +552,12 @@ export async function proofreadText(
     expectedLanguages: string[] = ['en'],
     onDownloadProgress?: (progress: number) => void
 ): Promise<ProofreadingResult> {
-    if (!('Proofreader' in window)) {
+    const Proofreader = getWindowAI(AI_APIS.PROOFREADER);
+    if (!Proofreader) {
         throw new Error('Proofreader API not supported');
     }
 
-    const proofreaderOptions: any = {
+    const proofreaderOptions: Record<string, unknown> = {
         expectedInputLanguages: expectedLanguages,
     };
 
@@ -474,9 +567,8 @@ export async function proofreadText(
         });
     }
 
-    const proofreader = await (window as any).Proofreader.create(proofreaderOptions);
+    const proofreader = (await Proofreader.create(proofreaderOptions)) as ProofreaderSession;
     const result = await proofreader.proofread(text);
     proofreader.destroy();
     return result;
 }
-

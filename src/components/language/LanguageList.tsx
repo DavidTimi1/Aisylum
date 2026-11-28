@@ -4,7 +4,11 @@ import { Button } from "@/components/ui/button";
 import { useLanguageStore } from "@/stores/languageStore";
 import { LanguageSelect } from "../ui/language-selector";
 
-export default function LanguageList({viewModules}) {
+interface LanguageListProps {
+    viewModules: (languageCode?: string) => void;
+}
+
+export default function LanguageList({ viewModules }: LanguageListProps) {
     const [newLanguage, setNewLanguage] = useState("");
     const { languages, addLanguage, setSelectedLanguage } = useLanguageStore();
 
@@ -14,7 +18,7 @@ export default function LanguageList({viewModules}) {
             <h2 className="text-2xl font-semibold text-foreground montserrat-font mb-4">
                 Your Languages
             </h2>
-    
+
             <ul className="space-y-2">
                 {languages.map((lang, idx) => (
                     <li
@@ -29,17 +33,17 @@ export default function LanguageList({viewModules}) {
                     </li>
                 ))}
             </ul>
-    
+
             {/* Add new language section */}
             <div className="mt-10 pt-6 border-t border-foreground/10">
                 <h3 className="text-xl font-semibold text-foreground mb-3 montserrat-font">
                     Add a New Language?
                 </h3>
-    
+
                 <div className="space-y-3">
                     <LanguageSelect value={newLanguage} onChange={setNewLanguage} />
-    
-                    <Button 
+
+                    <Button
                         onClick={handleAddLanguage}
                         className="flex items-center gap-2"
                         disabled={!newLanguage}
@@ -52,13 +56,13 @@ export default function LanguageList({viewModules}) {
         </div>
     );
 
-    function handleLanguageClick(languageCode){
+    function handleLanguageClick(languageCode: string) {
         setSelectedLanguage(languageCode);
-        viewModules(languageCode)
+        viewModules(languageCode);
     }
 
     function handleAddLanguage() {
-        if (!newLanguage) return
+        if (!newLanguage) return;
         addLanguage(newLanguage);
         setNewLanguage('');
     }

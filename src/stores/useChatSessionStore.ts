@@ -1,8 +1,7 @@
 import { create } from "zustand";
-import { AI_APIS, createChatSession, type AISession } from "@/lib/built-in-ai";
+import { AI_APIS, createChatSession, type AISession, type PromptOptions, checkAIAvailability } from "@/lib/built-in-ai";
 import { getMessagesForChat } from "@/hooks/use-chat";
 import { callRemotePromptAPI } from "@/services/remoteAI";
-import { checkAIAvailability } from '@/lib/built-in-ai';
 
 type SessionState = {
   sessions: Record<number, AISession>;
@@ -34,7 +33,8 @@ export const useChatSessionStore = create<SessionState>((set, get) => ({
 
   removeSession: (chatId: number) =>
     set((state) => {
-      const { [chatId]: _, ...rest } = state.sessions;
+      const rest = { ...state.sessions };
+      delete rest[chatId];
       return { sessions: rest };
     }),
 
@@ -63,10 +63,8 @@ export async function safeCreateChatSession(options: PromptOptions): Promise<AIS
     console.warn(`Local AI unavailable (${availability}), using remote fallback.`);
   }
 
-  
-  const fakeSession: AISession = {
-    isLocal: false,
 
+  const fakeSession: AISession = {
     async prompt(input: string) {
       const response = await callRemotePromptAPI({
         prompt: input,
@@ -84,5 +82,3 @@ export async function safeCreateChatSession(options: PromptOptions): Promise<AIS
 
   return fakeSession;
 }
-
-

@@ -130,7 +130,7 @@ const useActivityStore = create<ActivityStore>()(
                     };
                 }),
 
-            removeDocumentActivity: (id) =>
+            removeDocumentActivity: () =>
                 set(() => ({
                     documentActivity: null,
                 })),
@@ -150,7 +150,7 @@ const useActivityStore = create<ActivityStore>()(
                     };
                 }),
 
-            removeLanguageActivity: (id) =>
+            removeLanguageActivity: () =>
                 set(() => ({
                     languageActivity: null,
                 })),

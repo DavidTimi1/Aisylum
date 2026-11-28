@@ -1,9 +1,14 @@
+interface ExtendedNavigator extends Navigator {
+  standalone?: boolean;
+  getInstalledRelatedApps?: () => Promise<unknown[]>;
+}
 
 export function getPWADisplayMode() {
   const isIOS = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
+  const nav = window.navigator as ExtendedNavigator;
 
   // iOS-specific check
-  if (isIOS && window.navigator.standalone) {
+  if (isIOS && nav.standalone) {
     return 'standalone'; // iOS Safari in standalone mode
   }
 
@@ -27,10 +32,9 @@ export function getPWADisplayMode() {
 }
 
 
-export type InstallEvent = {
+export interface InstallEvent extends Event {
   prompt: () => void;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
-  [key: string]: any;
 }
 
 export const installPWA = (e: InstallEvent) => {
@@ -38,14 +42,6 @@ export const installPWA = (e: InstallEvent) => {
     return
   // Show the install prompt
   e.prompt();
-
-  // prompt.userChoice.then((choiceResult) => {
-  //   if (choiceResult.outcome === 'accepted') {
-  //     console.log('User accepted the A2HS prompt');
-  //   } else {
-  //     console.log('User dismissed the A2HS prompt');
-  //   }
-  // });
 }
 
 window.addEventListener('DOMContentLoaded', () => {
@@ -53,9 +49,9 @@ window.addEventListener('DOMContentLoaded', () => {
   console.log('DISPLAY_MODE_LAUNCH:', getPWADisplayMode());
 });
 
-
-if (navigator.getInstalledRelatedApps!) {
-  navigator.getInstalledRelatedApps()
+const extNavigator = navigator as ExtendedNavigator;
+if (extNavigator.getInstalledRelatedApps) {
+  extNavigator.getInstalledRelatedApps()
     .then(console.log)
     .catch((error: Error) => {
       console.error('Error fetching related apps:', error);

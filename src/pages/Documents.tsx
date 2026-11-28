@@ -9,10 +9,10 @@ import { getAllDocuments, saveDocument, deleteDocument } from '@/lib/db';
 import { extractTextFromFile } from '@/lib/text-extraction';
 import useActivityStore from '@/stores/activityStore';
 import { createRegularSummary } from '@/stores/summarizerStore';
-import { rewriteClearly } from '@/stores/rewriteStore';
 import { autoTranslate } from '@/stores/languageStore';
 import AIEnvDetection from '@/components/AIEnvDetection';
 import { AI_APIS } from '@/lib/built-in-ai';
+import { callRemoteTranscribeAPI } from '@/services/remoteAI';
 
 // Type definition
 export interface Document {
@@ -136,7 +136,7 @@ const DocumentsPage = () => {
         toast.success(`Uploaded ${file.name}`);
         setProcessing({ isProcessing: false, stage: 'complete', progress: 100, error: '' });
 
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.error(err);
         setProcessing({ ...processing, isProcessing: false, error: 'Failed to process file' });
       }
@@ -148,8 +148,42 @@ const DocumentsPage = () => {
   }
 
   async function extractText(file: File) {
+    const isAudioVideo = file.type.startsWith('audio/') || file.type.startsWith('video/') ||
+      /\.(mp3|wav|m4a|ogg|mp4|webm|mpeg)$/i.test(file.name);
+
+    if (isAudioVideo) {
+      setProcessing(p => ({ ...p, stage: 'transcribing', progress: 50 }));
+      const base64 = await fileToBase64(file);
+      const transcription = await callRemoteTranscribeAPI(base64, file.type || getMimeType(file.name));
+      return transcription;
+    }
+
     const extractedText = await extractTextFromFile(file);
     return extractedText;
+  }
+
+  function fileToBase64(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = () => {
+        const result = reader.result as string;
+        const base64 = result.split(',')[1];
+        resolve(base64);
+      };
+      reader.onerror = error => reject(error);
+    });
+  }
+
+  function getMimeType(fileName: string) {
+    const ext = fileName.split('.').pop()?.toLowerCase();
+    if (ext === 'mp3') return 'audio/mp3';
+    if (ext === 'wav') return 'audio/wav';
+    if (ext === 'm4a') return 'audio/m4a';
+    if (ext === 'ogg') return 'audio/ogg';
+    if (ext === 'mp4') return 'video/mp4';
+    if (ext === 'webm') return 'video/webm';
+    return 'audio/mpeg';
   }
 
   async function handleSummarize(doc: Document) {

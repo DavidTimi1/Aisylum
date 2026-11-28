@@ -1,24 +1,24 @@
-import { createSummarizer, type AISummarizer } from "@/lib/built-in-ai";
+import { createSummarizer, type AISummarizer, type SummarizerOptions } from "@/lib/built-in-ai";
 import { checkAIAvailability, AI_APIS } from '@/lib/built-in-ai';
 import { callRemoteSummarizeAPI } from "@/services/remoteAI";
 
 type SessionState = {
   sessions: Record<string, AISummarizer>;
-  getSession: (setUp: any) => Promise<AISummarizer>;
-  ensureSession: (setUp: any) => Promise<AISummarizer>;
-  removeSession: (setUp: any) => void;
+  getSession: (setUp: SummarizerOptions) => Promise<AISummarizer>;
+  ensureSession: (setUp: SummarizerOptions) => Promise<AISummarizer>;
+  removeSession: (setUp: SummarizerOptions) => void;
   clearSessions: () => void;
 };
 
 export const SummarizerStore: SessionState = {
   sessions: {},
 
-  getSession: function (setUp: any) {
-    return SummarizerStore.ensureSession(setUp)
+  getSession: function (setUp: SummarizerOptions) {
+    return SummarizerStore.ensureSession(setUp);
   },
 
-  ensureSession: async function (setUp: any) {
-    const sessionKey = JSON.parse(setUp) as string;
+  ensureSession: async function (setUp: SummarizerOptions) {
+    const sessionKey = JSON.stringify(setUp);
 
     const existing = SummarizerStore.sessions[sessionKey];
     if (existing) return existing;
@@ -28,21 +28,21 @@ export const SummarizerStore: SessionState = {
     SummarizerStore.sessions = {
       ...SummarizerStore.sessions,
       [sessionKey]: newSession
-    }
+    };
 
     return newSession;
   },
 
-  removeSession: function (setUp: any) {
-    const sessionKey = JSON.parse(setUp) as string;
-    const updatedSessions = { ...SummarizerStore.sessions }
-    delete updatedSessions[sessionKey]
+  removeSession: function (setUp: SummarizerOptions) {
+    const sessionKey = JSON.stringify(setUp);
+    const updatedSessions = { ...SummarizerStore.sessions };
+    delete updatedSessions[sessionKey];
 
-    SummarizerStore.sessions = updatedSessions
+    SummarizerStore.sessions = updatedSessions;
   },
 
-  clearSessions: function () { SummarizerStore.sessions = {} }
-}
+  clearSessions: function () { SummarizerStore.sessions = {}; }
+};
 
 
 export async function createRegularSummary(text: string | undefined) {
@@ -70,7 +70,7 @@ export async function createRegularSummary(text: string | undefined) {
     console.warn(`Local summarizer unavailable (${availability}), using remote fallback.`);
   }
 
-  
+
   return await callRemoteSummarizeAPI(text, {
     type: 'tl;dr',
     length: 'medium',

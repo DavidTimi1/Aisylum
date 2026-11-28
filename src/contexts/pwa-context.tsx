@@ -13,20 +13,20 @@ interface PWAProvision {
 const PWAContext = createContext<PWAProvision | null>(null);
 
 
-export const PWAProvider = ({ children }: {children: ReactNode}) => {
+export const PWAProvider = ({ children }: { children: ReactNode }) => {
   const [displayMode, setDisplay] = useState(getPWADisplayMode);
-  const [isInstalled, setInstalled] = useState( ['standalone', 'twa'].includes(displayMode) )
-  const [installPrompt, setInstallPrompt] = useState();
+  const [isInstalled, setInstalled] = useState(['standalone', 'twa'].includes(displayMode));
+  const [installPrompt, setInstallPrompt] = useState<InstallEvent | undefined>();
 
   useEffect(() => {
     const appInstalled = () => {
       setInstalled(true);
     };
 
-    const installPrompt = (e) => {
+    const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
       // Stash the event so it can be triggered later
-      setInstallPrompt(e);
+      setInstallPrompt(e as InstallEvent);
     };
 
     const DOMLoaded = () => {
@@ -39,15 +39,14 @@ export const PWAProvider = ({ children }: {children: ReactNode}) => {
     };
 
     window.addEventListener('appinstalled', appInstalled);
-    window.addEventListener('beforeinstallprompt', installPrompt);
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
     window.addEventListener('DOMContentLoaded', DOMLoaded);
 
     // Log install status to analytics
     return () => {
       window.removeEventListener('appinstalled', appInstalled);
       window.removeEventListener('DOMContentLoaded', DOMLoaded);
-      window.removeEventListener('beforeinstallprompt', installPrompt);
-
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
     };
   }, []);
 
@@ -57,13 +56,14 @@ export const PWAProvider = ({ children }: {children: ReactNode}) => {
       {children}
     </PWAContext.Provider>
   );
-}
+};
 
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const usePWA = () => {
   const context = useContext(PWAContext);
   if (!context) {
     throw new Error('usePWADetails must be used within a PWAProvider');
   }
   return context;
-}
+};

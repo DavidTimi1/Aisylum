@@ -1,17 +1,17 @@
 import { useEffect, useRef } from "react";
 
 
-export const useTransitionOnLoad = () => {
-    const ref = useRef(null);
+export const useTransitionOnLoad = <T extends HTMLElement = HTMLElement>() => {
+    const ref = useRef<T | null>(null);
 
     useEffect(() => {
-        let t_id = setTimeout(() => {
+        const t_id = setTimeout(() => {
             if (!ref.current) return;
-            ref.current?.classList?.remove('not-animated')
+            ref.current.classList.remove('not-animated');
         });
 
-        return () => clearTimeout(t_id)
-    }, [ref])
+        return () => clearTimeout(t_id);
+    }, []);
 
     return ref;
-}
+};

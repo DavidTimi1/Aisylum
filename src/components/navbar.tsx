@@ -47,7 +47,7 @@ export const Navbar = () => {
     )
 }
 
-const NavItem = ({ to, name, icon: Icon }: { to: string; name: string; icon: React.ComponentType }) => {
+const NavItem = ({ to, name, icon: Icon }: { to: string; name: string; icon: React.ComponentType<{ className?: string }> }) => {
     return (
         <NavLink
             to={to}

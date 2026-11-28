@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useVocabulary } from "@/hooks/use-vocabulary";
 import { listenOnce, speakText } from "@/lib/speech";
-import { CheckCircleIcon, Volume2Icon, EyeIcon, EyeOffIcon } from 'lucide-react';
+import { Volume2Icon, EyeIcon, EyeOffIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 
@@ -167,7 +167,7 @@ export default function PracticeView() {
             else score = 40; // rough
             setMessage(`Heard: "${recognised}" — Score: ${score}%`);
             await applyReviewResult(item.id!, score >= 70 ? 5 : 2);
-        } catch (e) {
+        } catch {
             setMessage("Couldn't hear you — try again.");
         }
     }
