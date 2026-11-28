@@ -1,4 +1,4 @@
-import { checkAIAvailability, type AI_APIS, type AIAvailability } from '@/lib/built-in-ai';
+import { checkAIAvailability, downloadAIModel, type AI_APIS, type AIAvailability } from '@/lib/built-in-ai';
 import { useState, useEffect, useCallback, type DependencyList } from 'react';
 
 
@@ -7,8 +7,8 @@ import { useState, useEffect, useCallback, type DependencyList } from 'react';
  */
 export function useAIAvailability(apiName: keyof typeof AI_APIS) {
   const [availability, setAvailability] = useState<AIAvailability>('unavailable');
-  const [downloadProgress] = useState(0);
-  const [isDownloading] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState(0);
+  const [isDownloading, setIsDownloading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
 
   const checkAvailability = useCallback(async () => {
@@ -27,6 +27,22 @@ export function useAIAvailability(apiName: keyof typeof AI_APIS) {
     }
   }, [apiName]);
 
+  const downloadModel = useCallback(async () => {
+    setIsDownloading(true);
+    setDownloadProgress(0);
+    setError(null);
+    try {
+      await downloadAIModel(apiName, (progress) => {
+        setDownloadProgress(Math.round(progress * 100));
+      });
+      await checkAvailability();
+    } catch (err) {
+      setError(err as Error);
+    } finally {
+      setIsDownloading(false);
+    }
+  }, [apiName, checkAvailability]);
+
   useEffect(() => {
     checkAvailability();
   }, [checkAvailability]);
@@ -38,7 +54,8 @@ export function useAIAvailability(apiName: keyof typeof AI_APIS) {
     isDownloading,
     downloadProgress,
     error,
-    checkAvailability
+    checkAvailability,
+    downloadModel
   };
 }
 

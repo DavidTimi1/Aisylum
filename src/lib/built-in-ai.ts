@@ -16,6 +16,50 @@ export interface DownloadMonitorTarget {
     addEventListener(type: 'downloadprogress', listener: (e: DownloadProgressEvent) => void): void;
 }
 
+export interface AIAvailabilityOptions {
+    sourceLanguage?: string;
+    targetLanguage?: string;
+}
+
+export async function downloadAIModel(
+    apiName: string,
+    onProgress?: (progress: number) => void,
+    langOptions?: AIAvailabilityOptions
+): Promise<boolean> {
+    const api = getWindowAI(apiName);
+    if (!api || typeof api.create !== 'function') {
+        throw new Error(`${apiName} API is not supported in this browser`);
+    }
+
+    const monitor = onProgress
+        ? createDownloadMonitor((loaded, total) => {
+            onProgress(total > 0 ? loaded / total : 0);
+        })
+        : undefined;
+
+    const options: Record<string, unknown> = {};
+    if (monitor) {
+        options.monitor = monitor;
+    }
+
+    if (apiName === AI_APIS.TRANSLATOR) {
+        options.sourceLanguage = langOptions?.sourceLanguage || 'en';
+        options.targetLanguage = langOptions?.targetLanguage || 'es';
+    } else if (apiName === AI_APIS.PROMPT) {
+        const targetLang = langOptions?.targetLanguage || 'en';
+        options.expectedOutputs = [{ type: 'text', languages: [targetLang] }];
+    }
+
+    const session = (await api.create(options)) as { destroy?: () => void } | undefined;
+    if (onProgress) {
+        onProgress(1);
+    }
+    if (session && typeof session.destroy === 'function') {
+        session.destroy();
+    }
+    return true;
+}
+
 export interface AISession {
     prompt(input: string, args?: Record<string, unknown>): Promise<string>;
     promptStreaming?(input: string): ReadableStream<string>;
@@ -46,19 +90,31 @@ const getWindowAI = (apiName: string): WindowAIApi | undefined => {
 };
 
 
-export const checkAIAvailability = async (apiName: string): Promise<AIAvailability> => {
+export const checkAIAvailability = async (
+    apiName: string,
+    langOptions?: AIAvailabilityOptions
+): Promise<AIAvailability> => {
     const api = getWindowAI(apiName);
     if (!api || typeof api.availability !== 'function') {
         return 'unavailable';
     }
-    const availability =
-        apiName === AI_APIS.TRANSLATOR
-            ? await api.availability({
-                sourceLanguage: 'en',   // BCP-47 code of source language (optional)
-                targetLanguage: 'es',   // BCP-47 code of target language (optional)
-            })
-            : await api.availability();
 
+    let availability: AIAvailability;
+    if (apiName === AI_APIS.TRANSLATOR) {
+        const sourceLanguage = langOptions?.sourceLanguage || 'en';
+        const targetLanguage = langOptions?.targetLanguage || 'es';
+        const effectiveTarget = sourceLanguage === targetLanguage
+            ? (sourceLanguage === 'en' ? 'es' : 'en')
+            : targetLanguage;
+        availability = await api.availability({
+            sourceLanguage,
+            targetLanguage: effectiveTarget,
+        });
+    } else {
+        availability = await api.availability({
+            language: langOptions?.targetLanguage || 'en'
+        });
+    }
     return availability;
 };
 
@@ -119,15 +175,11 @@ export async function createChatSession(
     const isAvailable = await checkAIAvailability(AI_APIS.PROMPT) === 'available';
     const LanguageModel = getWindowAI(AI_APIS.PROMPT);
 
-    if (!isAvailable || !LanguageModel || !LanguageModel.params) {
+    if (!isAvailable || !LanguageModel) {
         throw new Error('Prompt API not available');
     }
 
-    const params = await LanguageModel.params();
-
     return (await LanguageModel.create({
-        temperature: Math.max(params.defaultTemperature * 1.2, 2.0),
-        topK: params.defaultTopK,
         expectedOutputs: [
             { type: "text", languages: ['en'] }
         ],
