@@ -7,7 +7,7 @@ import { useState, useEffect, useCallback } from 'react';
  * Hook to track availability and downloading state for AI APIs
  */
 export function useAIAvailability(apiName: keyof typeof AI_APIS) {
-  const [availability, setAvailability] = useState<AIAvailability>('no');
+  const [availability, setAvailability] = useState<AIAvailability>('unavailable');
   const [downloadProgress, setDownloadProgress] = useState(0);
   const [isDownloading, setIsDownloading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
@@ -21,21 +21,21 @@ export function useAIAvailability(apiName: keyof typeof AI_APIS) {
         const result = await checkAIAvailability(apiName);
 
         if (result) {
-          setAvailability(result.available);
+          setAvailability(result);
         } else {
-          setAvailability('no');
+          setAvailability('unavailable');
         }
 
     } catch (err) {
       setError(err as Error);
-      setAvailability('no');
+      setAvailability('unavailable');
     }
   };
 
   return {
     availability,
-    isAvailable: availability === 'readily',
-    needsDownload: availability === 'after-download',
+    isAvailable: availability === 'available',
+    needsDownload: availability === 'downloadable',
     isDownloading,
     downloadProgress,
     error,

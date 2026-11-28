@@ -1,5 +1,4 @@
-
-import { checkAIAvailability } from '@/lib/built-in-ai';import { getPrimaryLanguage, rewriteText } from "@/lib/built-in-ai";
+import { checkAIAvailability, getPrimaryLanguage, rewriteText, AI_APIS } from "@/lib/built-in-ai";
 import { rewriteClearlyRemote } from '@/services/remoteAI';
 
 type SessionState = {
@@ -53,7 +52,7 @@ export async function rewriteClearly(text: string): Promise<string> {
   const language = await getPrimaryLanguage(text);
 
   // 🔹 Check if the AI API is available in the browser
-  const availability = await checkAIAvailability('AI_APIS'); // or whatever key your local model uses
+  const availability = await checkAIAvailability(AI_APIS.REWRITER);
 
   if (availability === 'available') {
     try {
