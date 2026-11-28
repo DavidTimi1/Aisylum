@@ -1,6 +1,5 @@
-
-import { checkAIAvailability, type AI_APIS, type AIAvailability, type AICapabilities } from '@/lib/built-in-ai';
-import { useState, useEffect, useCallback } from 'react';
+import { checkAIAvailability, type AI_APIS, type AIAvailability } from '@/lib/built-in-ai';
+import { useState, useEffect, useCallback, type DependencyList } from 'react';
 
 
 /**
@@ -8,29 +7,29 @@ import { useState, useEffect, useCallback } from 'react';
  */
 export function useAIAvailability(apiName: keyof typeof AI_APIS) {
   const [availability, setAvailability] = useState<AIAvailability>('unavailable');
-  const [downloadProgress, setDownloadProgress] = useState(0);
-  const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadProgress] = useState(0);
+  const [isDownloading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
 
-  useEffect(() => {
-    checkAvailability();
-  }, [apiName]);
-
-  const checkAvailability = async () => {
+  const checkAvailability = useCallback(async () => {
     try {
-        const result = await checkAIAvailability(apiName);
+      const result = await checkAIAvailability(apiName);
 
-        if (result) {
-          setAvailability(result);
-        } else {
-          setAvailability('unavailable');
-        }
+      if (result) {
+        setAvailability(result);
+      } else {
+        setAvailability('unavailable');
+      }
 
     } catch (err) {
       setError(err as Error);
       setAvailability('unavailable');
     }
-  };
+  }, [apiName]);
+
+  useEffect(() => {
+    checkAvailability();
+  }, [checkAvailability]);
 
   return {
     availability,
@@ -47,41 +46,42 @@ export function useAIAvailability(apiName: keyof typeof AI_APIS) {
 /**
  * Hook for managing AI sessions with automatic cleanup
  */
-export function useAISession<T>(
-    createSession: () => Promise<T>,
-    dependencies: any[] = []
+export function useAISession<T extends { destroy?: () => void }>(
+  createSession: () => Promise<T>,
+  dependencies: DependencyList = []
 ) {
-    const [session, setSession] = useState<T | null>(null);
-    const [isCreating, setIsCreating] = useState(false);
-    const [error, setError] = useState<Error | null>(null);
+  const [session, setSession] = useState<T | null>(null);
+  const [isCreating, setIsCreating] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
 
-    const create = useCallback(async () => {
-        setIsCreating(true);
-        setError(null);
-        try {
-            const newSession = await createSession();
-            setSession(newSession);
-            return newSession;
-        } catch (err) {
-            setError(err as Error);
-            throw err;
-        } finally {
-            setIsCreating(false);
-        }
-    }, dependencies);
+  const create = useCallback(async () => {
+    setIsCreating(true);
+    setError(null);
+    try {
+      const newSession = await createSession();
+      setSession(newSession);
+      return newSession;
+    } catch (err) {
+      setError(err as Error);
+      throw err;
+    } finally {
+      setIsCreating(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [createSession, ...dependencies]);
 
-    const destroy = useCallback(() => {
-        if (session && typeof (session as any).destroy === 'function') {
-            (session as any).destroy();
-        }
-        setSession(null);
-    }, [session]);
+  const destroy = useCallback(() => {
+    if (session && typeof session.destroy === 'function') {
+      session.destroy();
+    }
+    setSession(null);
+  }, [session]);
 
-    useEffect(() => {
-        return () => {
-            destroy();
-        };
-    }, []);
+  useEffect(() => {
+    return () => {
+      destroy();
+    };
+  }, [destroy]);
 
-    return { session, isCreating, error, create, destroy };
+  return { session, isCreating, error, create, destroy };
 }

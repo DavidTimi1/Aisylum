@@ -1,7 +1,10 @@
 import { languageModules, supportedLanguages } from "@/lib/languageModules";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { extractJsonString } from "@/lib/cleanJSON.js";
+import { extractJsonString } from "@/lib/cleanJSON";
+import { checkAIAvailability, AI_APIS, getPrimaryLanguage, translateText, type AISession } from '@/lib/built-in-ai';
+import { callRemotePromptAPI, callRemoteTranslateAPI } from "@/services/remoteAI";
+import { safeCreateChatSession } from "./useChatSessionStore";
 
 type LanguageProgress = {
   language: string;
@@ -67,10 +70,8 @@ export const useLanguageStore = create<LanguageStore>()(
 );
 
 
-import { type AISession } from "@/lib/built-in-ai";
-
 type SessionState = {
-  sessions: Record<number, AISession>;
+  sessions: Record<string, AISession>;
   getSession: (lang: string) => Promise<AISession | undefined>;
   ensureSession: (lang: string) => Promise<AISession>;
   removeSession: (lang: string) => void;
@@ -81,11 +82,11 @@ type SessionState = {
 export const LessonGenerator: SessionState = {
   sessions: {},
 
-  getSession: async function (languageCode: any) {
+  getSession: async function (languageCode: string) {
     return await LessonGenerator.ensureSession(languageCode)
   },
 
-  ensureSession: async function (languageCode: any) {
+  ensureSession: async function (languageCode: string) {
     const existing = LessonGenerator.sessions[languageCode];
     if (existing) return existing;
 
@@ -109,7 +110,7 @@ export const LessonGenerator: SessionState = {
     return newSession;
   },
 
-  removeSession: function (languageCode: any) {
+  removeSession: function (languageCode: string) {
     const updatedSessions = { ...LessonGenerator.sessions }
     delete updatedSessions[languageCode]
 
@@ -119,11 +120,6 @@ export const LessonGenerator: SessionState = {
   clearSessions: function () { LessonGenerator.sessions = {} }
 }
 
-
-
-import { checkAIAvailability, AI_APIS, getPrimaryLanguage, translateText } from '@/lib/built-in-ai';
-import { callRemotePromptAPI, callRemoteTranslateAPI } from "@/services/remoteAI";
-import { safeCreateChatSession } from "./useChatSessionStore";
 
 export async function generateModuleLessons(language?: string, module?: number) {
   if (!language) return;
@@ -159,8 +155,9 @@ export async function generateModuleLessons(language?: string, module?: number) 
         }
       );
       const jsonResponse = extractJsonString(result);
-      return JSON.parse(jsonResponse);
-
+      if (jsonResponse) {
+        return JSON.parse(jsonResponse);
+      }
     } catch (err) {
       console.warn('Local LLM failed, switching to remote fallback:', err);
     }
@@ -190,7 +187,7 @@ Return *only* valid JSON — no explanations, markdown, or text outside the arra
   });
 
   const jsonResponse = extractJsonString(response);
-  return JSON.parse(jsonResponse);
+  return jsonResponse ? JSON.parse(jsonResponse) : [];
 }
 
 
@@ -206,7 +203,7 @@ export async function autoTranslate(
     sourceLanguage = await getPrimaryLanguage(text);
     result = await translateText(text, { sourceLanguage, targetLanguage });
 
-  } catch (err: any) {
+  } catch (err) {
     console.warn('Local LLM failed, switching to remote fallback:', err);
   }
 
@@ -220,4 +217,3 @@ export async function autoTranslate(
     languageCode: sourceLanguage ? ` from ${supportedLanguages[sourceLanguage]}` : ''
   }
 }
-

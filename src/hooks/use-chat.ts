@@ -13,7 +13,6 @@ export function useMessages(chatID: number | undefined) {
   const [isLoading, setIsLoading] = useState(false);
   const [isResponding, setIsResponding] = useState(false);
   const [isError, setIsError] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const getChatSession = useChatSessionStore(s => s.getSession);
 
@@ -40,10 +39,10 @@ export function useMessages(chatID: number | undefined) {
     };
 
     try {
-      const chatSession = await getChatSession(chatID)
+      const chatSession = await getChatSession(chatID);
       const response = await chatSession!.prompt(content);
 
-      await saveMessageToDB( userMessage, chatID);
+      await saveMessageToDB(userMessage, chatID);
       setMessages((prevMessages) => [...prevMessages, userMessage]);
 
       const assistantMessage: Message = {
@@ -51,7 +50,7 @@ export function useMessages(chatID: number | undefined) {
         content: response,
         timestamp: new Date().toLocaleTimeString()
       };
-      await saveMessageToDB( assistantMessage, chatID);
+      await saveMessageToDB(assistantMessage, chatID);
 
       // Update local state
       setMessages((prevMessages) => [...prevMessages, assistantMessage]);
@@ -59,10 +58,9 @@ export function useMessages(chatID: number | undefined) {
 
     } catch (error) {
       setIsError(true);
-      setError("Failed to send message.");
       console.error("Error sending message:", error);
       setIsResponding(false);
-      throw error.message
+      throw error instanceof Error ? error.message : String(error);
 
     } finally {
       setIsResponding(false);
@@ -70,15 +68,14 @@ export function useMessages(chatID: number | undefined) {
   };
 
   useEffect(() => {
-    if (chatID){
+    if (chatID) {
       setMessages([]);
-      setError(null);
       setIsLoading(true);
-      
+
       loadMessages(chatID)
-      .then(() => {
-        setIsLoading(false)
-      });
+        .then(() => {
+          setIsLoading(false);
+        });
     }
   }, [chatID]);
 
@@ -92,7 +89,7 @@ export function useMessages(chatID: number | undefined) {
 }
 
 
-async function saveMessageToDB(messageObj: Message, chatID: number){
+async function saveMessageToDB(messageObj: Message, chatID: number) {
   const db = await initDB();
   const transaction = db.transaction(["messages"], "readwrite");
   const store = transaction.objectStore("messages");
@@ -101,18 +98,17 @@ async function saveMessageToDB(messageObj: Message, chatID: number){
   );
 }
 
-export function getMessagesForChat(chatID: number): Promise<Message[]> {
-
-  return new Promise(async (resolve, reject) => {
+export async function getMessagesForChat(chatID: number): Promise<Message[]> {
+  const db = await initDB();
+  return new Promise((resolve, reject) => {
     try {
-      const db = await initDB();
       const transaction = db.transaction(["messages"], "readonly");
       const store = transaction.objectStore("messages");
       const index = store.index("chatID");
       const request = index.getAll(IDBKeyRange.only(chatID));
 
       request.onsuccess = () => {
-        resolve(request.result);
+        resolve(request.result as Message[]);
       };
 
       request.onerror = () => {
@@ -125,15 +121,14 @@ export function getMessagesForChat(chatID: number): Promise<Message[]> {
 }
 
 
-export function chatHasMessages(chatID: number | undefined | null): Promise<boolean> {
-  return new Promise(async (resolve, reject) => {
-    if ([undefined, null].includes(chatID)) {
-      resolve(false);
-      return;
-    }
+export async function chatHasMessages(chatID: number | undefined | null): Promise<boolean> {
+  if (chatID === undefined || chatID === null) {
+    return false;
+  }
 
+  const db = await initDB();
+  return new Promise((resolve, reject) => {
     try {
-      const db = await initDB();
       const transaction = db.transaction(["messages"], "readonly");
       const store = transaction.objectStore("messages");
       const index = store.index("chatID");
@@ -152,10 +147,10 @@ export function chatHasMessages(chatID: number | undefined | null): Promise<bool
   });
 }
 
-export function changeChatName(chatID: number, newName: string): Promise<void> {
-  return new Promise(async (resolve, reject) => {
+export async function changeChatName(chatID: number, newName: string): Promise<void> {
+  const db = await initDB();
+  return new Promise((resolve, reject) => {
     try {
-      const db = await initDB();
       const transaction = db.transaction(["chats"], "readwrite");
       const store = transaction.objectStore("chats");
       const request = store.get(chatID);
@@ -205,14 +200,15 @@ export const useChats = () => {
 
       const results = [] as Chat[];
       request.onsuccess = (event) => {
-        const cursor = event.target.result;
+        const target = event.target as IDBRequest<IDBCursorWithValue | null> | null;
+        const cursor = target?.result;
         if (cursor) {
           results.push(cursor.value);
           cursor.continue();
 
         } else {
           setChats(results);
-          setLoaded(true)
+          setLoaded(true);
         }
       };
 
@@ -240,7 +236,7 @@ export const useChats = () => {
     }
   };
 
-  const deleteChat = async (id) => {
+  const deleteChat = async (id: number) => {
     try {
       const db = await initDB();
       const transaction = db.transaction(["chats", "messages"], "readwrite");
@@ -254,7 +250,8 @@ export const useChats = () => {
       const request = index.openCursor(IDBKeyRange.only(id));
 
       request.onsuccess = (event) => {
-        const cursor = event.target.result;
+        const target = event.target as IDBRequest<IDBCursorWithValue | null> | null;
+        const cursor = target?.result;
         if (cursor) {
           cursor.delete();
           cursor.continue();
@@ -269,7 +266,7 @@ export const useChats = () => {
     }
   };
 
-  const updateChatTimestamp = async (id) => {
+  const updateChatTimestamp = async (id: number) => {
     try {
       const db = await initDB();
       const transaction = db.transaction(["chats"], "readwrite");
@@ -288,14 +285,14 @@ export const useChats = () => {
       console.error("Error updating chat timestamp:", error);
     }
   };
-  
+
   useEffect(() => {
     setLoading(true);
 
     loadChats()
-    .then(() => {
-      setLoading(false);
-    })
+      .then(() => {
+        setLoading(false);
+      });
   }, []);
 
   return { chats, loaded, loading, addChat, deleteChat, updateChatTimestamp, refreshChats: loadChats };

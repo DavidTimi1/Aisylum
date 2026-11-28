@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { storageService } from "@/services/storageService";
+import { initDB } from "@/lib/db";
 
 interface Document {
   title: string;
@@ -51,7 +52,7 @@ export function useDocument() {
 
 // Hook for documents
 export const useDocuments = () => {
-  const [documents, setDocuments] = useState([]);
+  const [documents, setDocuments] = useState<unknown[]>([]);
 
   const loadDocuments = async () => {
     try {
@@ -68,12 +69,12 @@ export const useDocuments = () => {
     }
   };
 
-  const addDocument = async (original, edited = "") => {
+  const addDocument = async (original: string, edited = "") => {
     try {
       const db = await initDB();
       const transaction = db.transaction(["documents"], "readwrite");
       const store = transaction.objectStore("documents");
-      
+
       store.add({ original, edited, timestamp: Date.now() });
       transaction.oncomplete = () => {
         loadDocuments();
@@ -83,7 +84,7 @@ export const useDocuments = () => {
     }
   };
 
-  const updateDocument = async (id, edited) => {
+  const updateDocument = async (id: number, edited: string) => {
     try {
       const db = await initDB();
       const transaction = db.transaction(["documents"], "readwrite");
@@ -103,7 +104,7 @@ export const useDocuments = () => {
     }
   };
 
-  const deleteDocument = async (id) => {
+  const deleteDocument = async (id: number) => {
     try {
       const db = await initDB();
       const transaction = db.transaction(["documents"], "readwrite");

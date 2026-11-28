@@ -1,11 +1,10 @@
-
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
 
-const fetchAPI = (...args: any[]) => fetch(`${API_BASE_URL}${args[0]}`, ...args.slice(1));
+const fetchAPI = (path: string, init?: RequestInit) => fetch(`${API_BASE_URL}${path}`, init);
 
 export async function callRemotePromptAPI({ prompt, history, systemPrompt }: {
     prompt: string;
-    history?: any[];
+    history?: Array<{ role: string; content: string }>;
     systemPrompt?: string;
 }) {
     const response = await fetchAPI('/api/prompt', {
@@ -125,7 +124,7 @@ export async function callRemoteProofreadAPI(text: string): Promise<string> {
 }
 
 
-export async function callRemoteRewriteAPI(text: string, options: any = {}): Promise<string> {
+export async function callRemoteRewriteAPI(text: string, options: Record<string, unknown> = {}): Promise<string> {
     const response = await fetchAPI('/api/rewriter', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
