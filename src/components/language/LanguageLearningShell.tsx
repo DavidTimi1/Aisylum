@@ -7,11 +7,14 @@ import VocabularyList from "./VocabularyList";
 import PracticeView from "./PracticeView";
 import { BookOpenIcon, ChevronsUpDownIcon, GraduationCapIcon, LanguagesIcon, BookMarkedIcon, DumbbellIcon } from "lucide-react";
 import { supportedLanguages } from "@/lib/languageModules";
+import AIEnvDetection from "@/components/AIEnvDetection";
+import { AI_APIS } from "@/lib/built-in-ai";
 
 export default function LanguageLearningShell() {
     const [tab, setTab] = useState<"languages" | "lessons" | "translator" | "vocabulary" | "practice">("languages");
     const selectedLanguageCode = useLanguageStore((state) => state.selectedLanguage);
     const selectedLanguage = supportedLanguages[selectedLanguageCode || ""] || null;
+    const targetLangCode = selectedLanguageCode || "es";
 
     useEffect(() => {
         if (selectedLanguage) {
@@ -75,10 +78,42 @@ export default function LanguageLearningShell() {
 
             <div>
                 {tab === "languages" && <LanguageList viewModules={handleViewModules} />}
-                {tab === "lessons" && <LessonView />}
-                {tab === "vocabulary" && <VocabularyList />}
-                {tab === "practice" && <PracticeView />}
-                {tab === "translator" && <TranslatorPanel />}
+                {tab === "lessons" && (
+                    <AIEnvDetection
+                        required={[AI_APIS.PROMPT]}
+                        sourceLanguage="en"
+                        targetLanguage={targetLangCode}
+                    >
+                        <LessonView />
+                    </AIEnvDetection>
+                )}
+                {tab === "vocabulary" && (
+                    <AIEnvDetection
+                        required={[AI_APIS.TRANSLATOR, AI_APIS.LANGUAGE_DETECTOR]}
+                        sourceLanguage="en"
+                        targetLanguage={targetLangCode}
+                    >
+                        <VocabularyList />
+                    </AIEnvDetection>
+                )}
+                {tab === "practice" && (
+                    <AIEnvDetection
+                        required={[AI_APIS.TRANSLATOR, AI_APIS.LANGUAGE_DETECTOR]}
+                        sourceLanguage="en"
+                        targetLanguage={targetLangCode}
+                    >
+                        <PracticeView />
+                    </AIEnvDetection>
+                )}
+                {tab === "translator" && (
+                    <AIEnvDetection
+                        required={[AI_APIS.TRANSLATOR, AI_APIS.LANGUAGE_DETECTOR]}
+                        sourceLanguage={targetLangCode}
+                        targetLanguage="en"
+                    >
+                        <TranslatorPanel />
+                    </AIEnvDetection>
+                )}
             </div>
         </section>
     );

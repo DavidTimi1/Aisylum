@@ -23,16 +23,13 @@ export const languageModules = [
 ];
 
 
-export const supportedLanguages = {
-    en: "English",
-    es: "Spanish",
-    fr: "French",
-    de: "German",
-    zh: "Chinese (Simplified)",
-    ja: "Japanese",
-    ko: "Korean",
-    pt: "Portuguese (Brazil)",
-    ru: "Russian",
-    ar: "Arabic"
-  } as {  [key: string]: string };
+// Official languages supported by Chrome Built-in AI (Prompt API / Gemini Nano & Translator API)
+export const supportedLanguages: Record<string, string> = {
+  en: "English",
+  es: "Spanish",
+  fr: "French",
+  de: "German",
+  ja: "Japanese",
+};
+
   
