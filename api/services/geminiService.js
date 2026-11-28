@@ -60,3 +60,20 @@ export async function runPrompt({ systemInstruction, userPrompt, history = [] })
     });
     return result.response.text();
 }
+
+/**
+ * Helper: transcribe audio or video content using inline data
+ */
+export async function transcribeAudioVideo({ fileData, mimeType }) {
+    const model = getModel();
+    const result = await model.generateContent([
+        {
+            inlineData: {
+                data: fileData,
+                mimeType: mimeType
+            }
+        },
+        "Transcribe this recording. Provide only the transcription, verbatim, with no conversational commentary or extra explanations."
+    ]);
+    return result.response.text();
+}

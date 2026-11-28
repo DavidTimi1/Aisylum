@@ -1,4 +1,4 @@
-import { runPrompt } from '../services/geminiService.js';
+import { runPrompt, transcribeAudioVideo } from '../services/geminiService.js';
 
 export const prompt = async (req, res, next) => {
     try {
@@ -129,6 +129,16 @@ export const proofreader = async (req, res, next) => {
             systemInstruction,
             userPrompt: text,
         });
+        res.json({ response });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const transcribe = async (req, res, next) => {
+    try {
+        const { fileData, mimeType } = req.body;
+        const response = await transcribeAudioVideo({ fileData, mimeType });
         res.json({ response });
     } catch (error) {
         next(error);
