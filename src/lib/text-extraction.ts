@@ -24,7 +24,7 @@ export const extractTextFromPDF = async (file: File): Promise<string> => {
       const page = await pdf.getPage(i);
       const textContent = await page.getTextContent();
       const pageText = textContent.items
-        .map((item: any) => item.str)
+        .map((item) => ('str' in item ? item.str : ''))
         .join(' ');
 
       fullText += pageText + '\n\n';
@@ -65,7 +65,7 @@ const extractTextFromPDFWithOCR = async (file: File): Promise<string> => {
       canvas.height = viewport.height;
 
       // Render page to canvas
-      await page.render({ canvasContext: context, viewport }).promise;
+      await page.render({ canvasContext: context, viewport, canvas }).promise;
 
       // Convert canvas to blob
       const blob = await new Promise<Blob>((resolve) => {

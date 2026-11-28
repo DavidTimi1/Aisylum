@@ -6,11 +6,14 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 
-export function rateLimit(fn: (...args: any[]) => Promise<any> | any, delay: number) {
+export function rateLimit<TArgs extends unknown[], TReturn>(
+  fn: (...args: TArgs) => Promise<TReturn> | TReturn,
+  delay: number
+) {
   let lastCall = 0;
   let timeout: ReturnType<typeof setTimeout> | null = null;
 
-  return async (...args: any[]) => {
+  return async (...args: TArgs): Promise<TReturn | null> => {
     const now = Date.now();
 
     if (now - lastCall < delay) {

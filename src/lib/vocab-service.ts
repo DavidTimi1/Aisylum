@@ -1,5 +1,5 @@
 import { initDB, IDBPromise } from "@/lib/db";
-import type { VocabItem, Translation } from "@/types/vocab";
+import type { VocabItem } from "@/types/vocab";
 
 const STORE = "vocabulary";
 
@@ -29,7 +29,7 @@ export async function updateVocab(id: number, patch: Partial<VocabItem>) {
   const db = await initDB();
   const tx = db.transaction(STORE, "readwrite");
   const store = tx.objectStore(STORE);
-  const existing: VocabItem = await IDBPromise(store.get(id));
+  const existing = await IDBPromise<VocabItem>(store.get(id));
   const updated = { ...existing, ...patch, updatedAt: Date.now() };
   await IDBPromise(store.put(updated));
   return updated;
@@ -46,8 +46,8 @@ export async function listVocab(): Promise<VocabItem[]> {
   const db = await initDB();
   const tx = db.transaction(STORE, "readonly");
   const store = tx.objectStore(STORE);
-  const all = await IDBPromise(store.getAll());
-  return all as VocabItem[];
+  const all = await IDBPromise<VocabItem[]>(store.getAll());
+  return all;
 }
 
 // Simple SRS update: user grades recall (0-5) -> update ease, interval
@@ -56,7 +56,7 @@ export async function applyReviewResult(id: number, grade: number) {
   const db = await initDB();
   const tx = db.transaction(STORE, "readwrite");
   const store = tx.objectStore(STORE);
-  const item: VocabItem = await IDBPromise(store.get(id));
+  const item = await IDBPromise<VocabItem>(store.get(id));
   if (!item) return null;
 
   // simplified SM-2-ish adjustments
@@ -82,7 +82,6 @@ export async function applyReviewResult(id: number, grade: number) {
   item.updatedAt = Date.now();
 
   await IDBPromise(store.put(item));
-  await IDBPromise(tx.complete);
   return item;
 }
 
@@ -99,7 +98,8 @@ export async function importVocabJSON(jsonStr: string) {
   const store = tx.objectStore(STORE);
   for (const raw of parsed) {
     // sanitize a bit, remove id so DB can assign
-    const { id, ...rest } = raw;
+    const rest = { ...raw };
+    delete rest.id;
     const now = Date.now();
     const item = { ...rest, createdAt: rest.createdAt ?? now, updatedAt: now, reviewCount: rest.reviewCount ?? 0 };
     await IDBPromise(store.add(item));

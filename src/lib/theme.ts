@@ -1,6 +1,6 @@
 const THEMES = ["light", "dark"];
 
-export function ThemeClient(){
+export function ThemeClient() {
     initTheme();
     return null;
 }
@@ -8,51 +8,51 @@ export function ThemeClient(){
 function getTheme() {
     let pref = localStorage.getItem("theme");
     if (!pref) {
-        let prefLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
-        pref = prefLight ? "light" : "dark"
+        const prefLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+        pref = prefLight ? "light" : "dark";
     }
     return pref;
 }
 
 
-function initTheme(){
+function initTheme() {
     const theme = getTheme();
 
     const root = document.querySelector(":root");
     const colorScheme = ensureColorScheme();
 
-    colorScheme.setAttribute('content', theme);
-    root.classList.add(theme);
+    colorScheme?.setAttribute('content', theme);
+    root?.classList.add(theme);
 }
 
 
-export function changeTheme(){
+export function changeTheme() {
     const theme = getTheme();
     const newTheme = THEMES[THEMES.indexOf(theme) ? 0 : 1];
 
     const root = document.querySelector(":root");
     const colorScheme = ensureColorScheme();
 
-    colorScheme.setAttribute('content', newTheme);
-    root.classList.remove(theme);
-    root.classList.add(newTheme);
+    colorScheme?.setAttribute('content', newTheme);
+    root?.classList.remove(theme);
+    root?.classList.add(newTheme);
 
     try {
-        localStorage.setItem("theme", newTheme)
+        localStorage.setItem("theme", newTheme);
     } catch (err) {
-        console.error(err)
+        console.error(err);
     }
 
-    return newTheme
+    return newTheme;
 }
 
-function ensureColorScheme(){
-    let getColorScheme = () => document.head.querySelector("meta[name='color-scheme']");
-    if (!getColorScheme()){
-        document.head.insertAdjacentHTML('beforeend', 
+function ensureColorScheme() {
+    const getColorScheme = () => document.head.querySelector("meta[name='color-scheme']");
+    if (!getColorScheme()) {
+        document.head.insertAdjacentHTML('beforeend',
             "<meta name='color-scheme'></meta>"
-        )
+        );
     }
 
-    return getColorScheme()
+    return getColorScheme();
 }
