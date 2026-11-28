@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { languageModules } from "@/lib/languageModules";
 import { generateModuleLessons, useLanguageStore } from "@/stores/languageStore";
@@ -20,17 +20,35 @@ export default function LessonView() {
     const [reload, setReload] = useState(false);
     const [error, setError] = useState('');
 
+    const generateLesson = useCallback(async () => {
+        if (!selectedLanguage || !currentModule) return;
+        setIsLoading(true);
+
+        try {
+            const tutLessons = await generateModuleLessons(selectedLanguage, currentModule);
+            setLesson(tutLessons);
+
+        } catch (err: unknown) {
+            const msg = err instanceof Error ? err.message : 'An unexpected error occurred while loading the lesson.';
+            errorToast("Error Generating Lesson", msg);
+            setError(msg);
+
+        } finally {
+            setIsLoading(false);
+        }
+    }, [selectedLanguage, currentModule]);
+
     useEffect(() => {
         if (currentModule) {
             generateLesson();
         }
-    }, [currentModule, reload]);
+    }, [currentModule, reload, generateLesson]);
 
     if (showAllModules || !currentModule) {
         return <AllLessons goToLesson={(moduleIndex: number) => {
             setShowAllModules(false);
             saveProgress(moduleIndex);
-        }} />
+        }} />;
     }
 
     return (
@@ -81,24 +99,7 @@ export default function LessonView() {
         </div>
     );
 
-    async function generateLesson() {
-        if (!selectedLanguage || !currentModule) return;
-        setIsLoading(true)
-
-        try {
-            const tutLessons = await generateModuleLessons(selectedLanguage, currentModule);
-            setLesson(tutLessons);
-
-        } catch (err: any) {
-            errorToast("Error Generating Lesson", err.message);
-            setError(err.message || 'An unexpected error occurred while loading the lesson.');
-
-        } finally {
-            setIsLoading(false)
-        }
-    }
-
-    function triggerReload(){
+    function triggerReload() {
         setReload((prev) => !prev);
     }
 
@@ -156,8 +157,8 @@ const AllLessons = ({ goToLesson }: { goToLesson: (moduleIndex: number) => void 
                     </ul>
                 )}
         </div>
-    )
-}
+    );
+};
 
 
 function LessonErrorView({ message, onRetry }: { message: string; onRetry: () => void }) {
@@ -177,7 +178,7 @@ function LessonErrorView({ message, onRetry }: { message: string; onRetry: () =>
   }
 
 function calculateSimilarity(str1: string, str2: string) {
-  const clean = (s: string) => s.toLowerCase().replace(/[.,\/#!$%\^&\*;:{}=\-_`~()?]/g, "").trim().split(/\s+/);
+  const clean = (s: string) => s.toLowerCase().replace(/[.,/#!$%^&*;:{}=\-_`~()?]/g, "").trim().split(/\s+/);
   const words1 = clean(str1);
   const words2 = clean(str2);
   const matchCount = words1.filter(w => words2.includes(w)).length;
@@ -196,7 +197,7 @@ function SpeechPractice({ targetText, langCode }: { targetText: string; langCode
   const handleListen = async () => {
     try {
       await speakText(targetText, mapLang(langCode));
-    } catch (e) {
+    } catch {
       toast.error("Text-to-speech failed");
     }
   };
@@ -214,7 +215,7 @@ function SpeechPractice({ targetText, langCode }: { targetText: string; langCode
       } else {
         setResult(`Try again. Match Score: ${score}%`);
       }
-    } catch (e: any) {
+    } catch {
       setResult("Speech recognition failed or timed out. Please try again.");
     } finally {
       setIsListening(false);
@@ -242,4 +243,3 @@ function SpeechPractice({ targetText, langCode }: { targetText: string; langCode
     </div>
   );
 }
-  

@@ -9,7 +9,6 @@ import { getAllDocuments, saveDocument, deleteDocument } from '@/lib/db';
 import { extractTextFromFile } from '@/lib/text-extraction';
 import useActivityStore from '@/stores/activityStore';
 import { createRegularSummary } from '@/stores/summarizerStore';
-import { rewriteClearly } from '@/stores/rewriteStore';
 import { autoTranslate } from '@/stores/languageStore';
 import AIEnvDetection from '@/components/AIEnvDetection';
 import { AI_APIS } from '@/lib/built-in-ai';
@@ -137,7 +136,7 @@ const DocumentsPage = () => {
         toast.success(`Uploaded ${file.name}`);
         setProcessing({ isProcessing: false, stage: 'complete', progress: 100, error: '' });
 
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.error(err);
         setProcessing({ ...processing, isProcessing: false, error: 'Failed to process file' });
       }

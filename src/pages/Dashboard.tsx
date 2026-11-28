@@ -1,8 +1,9 @@
-import { FileCheck, MessageSquare, File, Languages, ChevronRight, Shield, BotIcon, HelpCircleIcon, MessageSquareIcon, HomeIcon } from 'lucide-react';
+import { FileCheck, MessageSquare, File, Languages, ChevronRight, Shield, BotIcon, MessageSquareIcon, HomeIcon } from 'lucide-react';
 import { CustomTooltip } from '@/components/ui/tooltip';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { RecentActivity } from '@/components/dashboard/RecentActivity';
+import type React from 'react';
 
 // Data Layer (Kept the same)
 const dashboardData = {
@@ -56,25 +57,16 @@ const dashboardData = {
       action: 'language'
     }
   ],
-  // recentActivity: [
-  //   {
-  //     id: 1,
-  //     icon: MessageSquare,
-  //     title: 'Conversation about local services',
-  //     subtitle: 'AI Chat',
-  //     timestamp: '2 hours ago'
-  //   },
-  //   {
-  //     id: 2,
-  //     icon: File,
-  //     title: 'Draft for Asylum Application',
-  //     subtitle: 'Document Helper',
-  //     timestamp: '1 day ago'
-  //   }
-  // ]
 };
 
-const SuggestionCard = ({ icon: Icon, title, description, action }) => {
+interface SuggestionCardProps {
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  description: string;
+  action: string;
+}
+
+const SuggestionCard = ({ icon: Icon, title, description, action }: SuggestionCardProps) => {
   const navigateTo = useNavigate();
 
   return (
@@ -98,14 +90,22 @@ const SuggestionCard = ({ icon: Icon, title, description, action }) => {
         <ChevronRight className="w-5 h-5 text-foreground-light ml-4 mt-2 group-hover:translate-x-1 transition-transform" />
       </div>
     </button>
-  )
+  );
 
   function handleClick() {
-    navigateTo(action)
+    navigateTo(action);
   }
+};
+
+interface ToolCardProps {
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  description: string;
+  buttonText: string;
+  destination: string;
 }
 
-const ToolCard = ({ icon: Icon, title, description, buttonText, destination }) => {
+const ToolCard = ({ icon: Icon, title, description, buttonText, destination }: ToolCardProps) => {
   const navigateTo = useNavigate();
 
   return (
@@ -129,12 +129,12 @@ const ToolCard = ({ icon: Icon, title, description, buttonText, destination }) =
         {buttonText}
       </Button>
     </div>
-  )
+  );
 
   function handleClick() {
-    navigateTo(destination)
+    navigateTo(destination);
   }
-}
+};
 
 // Main Component
 const Dashboard = () => {

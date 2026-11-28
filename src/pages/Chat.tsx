@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { changeChatName, useMessages, type Message } from "@/hooks/use-chat";
+import { changeChatName, useMessages } from "@/hooks/use-chat";
 import { MessageList } from "@/components/aiChat/messageList";
 import { ChatHistory } from "@/components/aiChat/chatHistory";
 import { errorToast } from "@/hooks/use-toast";
@@ -26,9 +26,15 @@ export default function Chat() {
   useEffect(() => {
     if (isFirstConvo && newMessage) {
       const contextIndex = messages.findIndex(msg => msg.role === 'assistant');
-      updateChatName(messages.slice(0, contextIndex));
+      const slice = messages.slice(0, contextIndex);
+      generateConversationTitle(slice).then(async (chatTitle) => {
+        if (chatID !== undefined) {
+          await changeChatName(chatID, chatTitle);
+          childRef.current?.refreshChats();
+        }
+      });
     }
-  }, [isFirstConvo, newMessage]);
+  }, [isFirstConvo, newMessage, messages, chatID]);
 
   useEffect(() => {
     scrollToBottom();
@@ -170,11 +176,5 @@ export default function Chat() {
     if (scrollHeight !== undefined) {
       messagesEndRef.current?.parentElement?.scrollTo({ top: scrollHeight, behavior: "smooth" });
     }
-  }
-
-  async function updateChatName(messages: Message[]) {
-    const chatTitle = await generateConversationTitle(messages);
-    await changeChatName(chatID!, chatTitle);
-    childRef.current?.refreshChats();
   }
 }

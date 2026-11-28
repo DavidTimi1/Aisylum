@@ -34,7 +34,7 @@ const AIEnvDetection = ({ required = [], children }: {
     if (!checkAllowedRemoteAI(required)) {
       detect();
     }
-  }, [required]);
+  }, [required, checkAllowedRemoteAI]);
 
   const handleProceed = () => {
     setModalOpen(false);

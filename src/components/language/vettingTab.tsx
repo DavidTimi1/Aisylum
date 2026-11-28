@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 import { safeCreateChatSession } from "@/stores/useChatSessionStore";
-import { extractJsonString } from "@/lib/cleanJSON.js";
+import { extractJsonString } from "@/lib/cleanJSON";
 import { toast } from "sonner";
 
 export function VettingTab() {
@@ -43,9 +43,9 @@ Do not write any markdown or extra text before or after the JSON.`;
 
       setResult(parsed);
       toast.success("Document vetted and simplified successfully!");
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      setError(err.message || "Failed to vet document. Please try again.");
+      setError(err instanceof Error ? err.message : "Failed to vet document. Please try again.");
       toast.error("Vetting failed.");
     } finally {
       setIsLoading(false);

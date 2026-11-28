@@ -95,21 +95,21 @@ export default function TranslatorPanel() {
       const res = await listenOnce("en-US", 5000);
       setInput((prev) => (prev ? prev + " " + res.transcript : res.transcript));
       toast.success("Voice captured!");
-    } catch (e: any) {
+    } catch {
       toast.error("Speech recognition failed or timed out.");
     } finally {
       setIsListening(false);
     }
-  };
+  }
 
   async function handlePlayTranslation() {
     if (!translation) return;
     try {
       await speakText(translation, "en-US");
-    } catch (e) {
+    } catch {
       toast.error("Text-to-speech failed");
     }
-  };
+  }
 
   async function handleTranslate() {
     if (!input) return 

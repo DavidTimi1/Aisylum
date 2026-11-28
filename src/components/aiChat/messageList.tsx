@@ -1,6 +1,12 @@
-import { SendIcon } from "lucide-react"
+import { SendIcon } from "lucide-react";
+import type { Message } from "@/hooks/use-chat";
 
-export const MessageList = ({messages, noPlaceholder}) => {
+interface MessageListProps {
+    messages: Message[];
+    noPlaceholder?: boolean;
+}
+
+export const MessageList = ({ messages, noPlaceholder }: MessageListProps) => {
     return (
         messages.length === 0 && !noPlaceholder ? (
             <div className="flex items-center justify-center h-full">
@@ -32,5 +38,5 @@ export const MessageList = ({messages, noPlaceholder}) => {
                 </div>
             ))
         )
-    )
-}
+    );
+};

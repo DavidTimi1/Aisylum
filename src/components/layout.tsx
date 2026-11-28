@@ -13,7 +13,7 @@ export function AppLayout() {
   const [selectedText, setSelectedText] = useState("");
 
   useEffect(() => {
-    let timeoutId: any;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
     const handleSelectionChange = () => {
       const selection = window.getSelection();
       const text = selection ? selection.toString().trim() : "";

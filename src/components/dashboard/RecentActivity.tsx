@@ -1,26 +1,11 @@
 import { supportedLanguages } from "@/lib/languageModules";
-import useActivityStore from "@/stores/activityStore"
+import useActivityStore from "@/stores/activityStore";
 import { formatDistanceToNow } from "date-fns";
-import { BookOpenTextIcon, ChevronRightIcon, FileIcon, MessageSquareIcon } from "lucide-react"
+import { BookOpenTextIcon, ChevronRightIcon, FileIcon, MessageSquareIcon } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import type React from "react";
 
-
-const recentActivity = [
-    {
-        id: 1,
-        icon: MessageSquareIcon,
-        title: 'Conversation about local services',
-        subtitle: 'AI Chat',
-        timestamp: '2 hours ago'
-    },
-    {
-        id: 2,
-        icon: FileIcon,
-        title: 'Draft for Asylum Application',
-        subtitle: 'Document Helper',
-        timestamp: '1 day ago'
-    }
-]
+type RecentActivityEntry = ReturnType<ReturnType<typeof useActivityStore.getState>['getRecentActivities']>[number];
 
 export const RecentActivity = () => {
     const getRecentActivities = useActivityStore(s => s.getRecentActivities);
@@ -43,7 +28,7 @@ export const RecentActivity = () => {
                 {
                     recentActivities.map((activityData) => {
                         const activity = getActivityInfo(activityData);
-                        if (!activity) return
+                        if (!activity) return null;
 
                         return (
                             <ActivityItem
@@ -54,57 +39,66 @@ export const RecentActivity = () => {
                                 timestamp={activity.timestamp}
                                 onClick={activity.handleClick}
                             />
-                        )
+                        );
                     })
                 }
             </div>
         </section>
-    )
+    );
 
-    function getActivityInfo(activityData) {
+    function getActivityInfo(activityData: RecentActivityEntry) {
         const timestamp = formatDistanceToNow(activityData.data.timestamp);
-        if (activityData.type === 'chat'){
+        if (activityData.type === 'chat' && 'chatId' in activityData.data) {
+            const chatData = activityData.data;
             return {
                 icon: MessageSquareIcon,
-                title: `Conversation on ${activityData.data.name}`,
+                title: `Conversation on ${chatData.name}`,
                 subtitle: 'AI Chat',
                 timestamp,
                 handleClick: () => {
-                    navigateTo( 'chat', { state: {chat: activityData.data.chatId} })
+                    navigateTo('chat', { state: { chat: chatData.chatId } });
                 }
-            }
+            };
         }
-        
-        if (activityData.type === 'document'){
+
+        if (activityData.type === 'document' && 'docId' in activityData.data) {
+            const docData = activityData.data;
             return {
                 icon: FileIcon,
-                title: `${activityData.data.action} ${activityData.data.docName}`,
+                title: `${docData.action} ${docData.docName}`,
                 subtitle: 'Document Helper',
                 timestamp,
                 handleClick: () => {
-                    navigateTo( 'documents', { state: {document: activityData.data.docId} })
+                    navigateTo('documents', { state: { document: docData.docId } });
                 }
-            }
+            };
         }
-        
-        if (activityData.type === 'language'){
+
+        if (activityData.type === 'language' && 'languageCode' in activityData.data) {
+            const langData = activityData.data;
             return {
                 icon: BookOpenTextIcon,
-                title: `Module ${activityData.data.module} of your ${ supportedLanguages[activityData.data.languageCode] } lesson`,
+                title: `Module ${langData.module} of your ${supportedLanguages[langData.languageCode]} lesson`,
                 subtitle: 'Language Tools',
                 timestamp,
                 handleClick: () => {
-                    navigateTo( 'language', { state: {language: activityData.data.languageCode} })
-                } 
-            }
+                    navigateTo('language', { state: { language: langData.languageCode } });
+                }
+            };
         }
-        return null
+        return null;
     }
+};
+
+interface ActivityItemProps {
+    icon: React.ComponentType<{ className?: string }>;
+    title: string;
+    subtitle: string;
+    timestamp: string;
+    onClick: () => void;
 }
 
-
-
-const ActivityItem = ({ icon: Icon, title, subtitle, timestamp, onClick }) => (
+const ActivityItem = ({ icon: Icon, title, subtitle, timestamp, onClick }: ActivityItemProps) => (
     <button
         onClick={onClick}
         className="group cursor-pointer w-full flex items-center justify-between p-4 hover:bg-background/50 transition-colors"

@@ -7,7 +7,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { checkAIAvailability, AI_APIS, proofreadText, rewriteText } from "@/lib/built-in-ai";
+import { checkAIAvailability, AI_APIS, proofreadText, rewriteText, type RewriterOptions } from "@/lib/built-in-ai";
 import { callRemoteProofreadAPI, callRemoteRewriteAPI } from "@/services/remoteAI";
 import { toast } from "sonner";
 
@@ -42,9 +42,9 @@ export function ContextualTools({ selectedText, onClear }: ContextualToolsProps)
         setResult(remoteRes);
       }
       toast.success("Proofreading completed!");
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      toast.error(err.message || "Proofreading failed");
+      toast.error(err instanceof Error ? err.message : "Proofreading failed");
     } finally {
       setLoading(false);
     }
@@ -63,9 +63,9 @@ export function ContextualTools({ selectedText, onClear }: ContextualToolsProps)
         setResult(remoteRes);
       }
       toast.success("Text simplified!");
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      toast.error(err.message || "Simplification failed");
+      toast.error(err instanceof Error ? err.message : "Simplification failed");
     } finally {
       setLoading(false);
     }
@@ -76,7 +76,7 @@ export function ContextualTools({ selectedText, onClear }: ContextualToolsProps)
     setResult(null);
     try {
       const availability = await checkAIAvailability(AI_APIS.REWRITER);
-      const toneMap: any = {
+      const toneMap: Record<string, RewriterOptions['tone']> = {
         formal: 'more-formal',
         casual: 'more-casual',
       };
@@ -89,9 +89,9 @@ export function ContextualTools({ selectedText, onClear }: ContextualToolsProps)
         setResult(remoteRes);
       }
       toast.success(`Tone changed to ${tone}!`);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      toast.error(err.message || "Failed to change tone");
+      toast.error(err instanceof Error ? err.message : "Failed to change tone");
     } finally {
       setLoading(false);
     }

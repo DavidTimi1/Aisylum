@@ -57,10 +57,10 @@ const DocumentViewerDialog: React.FC<Props> = ({
 
         <div className="space-y-4">
           <div className="flex gap-2 border-b border-foreground/10">
-            {['original', 'summary', 'translation'].map((tab) => (
+            {(['original', 'summary', 'translation'] as const).map((tab) => (
               <button
                 key={tab}
-                onClick={() => setActiveTab(tab as any)}
+                onClick={() => setActiveTab(tab)}
                 className={`px-4 py-2 text-sm font-medium montserrat-font transition-colors ${
                   activeTab === tab
                     ? 'text-primary border-b-2 border-primary'

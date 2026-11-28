@@ -1,7 +1,7 @@
 import { SidebarOpenIcon, MessageSquareIcon, Trash2Icon, SidebarCloseIcon, PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useChats } from "@/hooks/use-chat";
-import { forwardRef, useEffect, useImperativeHandle, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useState } from "react";
 import { formatDistanceToNow } from 'date-fns';
 import { rateLimit } from "@/lib/utils";
 import useActivityStore from "@/stores/activityStore";
@@ -11,25 +11,49 @@ export interface ChatHistoryProps {
   setActiveChat: (id: number | undefined) => void;
 }
 
-type triggerHandler = {
+export type triggerHandler = {
   refreshChats: () => void;
   sentMessageCallback: () => void;
 };
 
-export const ChatHistory = forwardRef<triggerHandler>((props, ref) => {
-  const { activeChat, setActiveChat } = props as ChatHistoryProps;
+export const ChatHistory = forwardRef<triggerHandler, ChatHistoryProps>((props, ref) => {
+  const { activeChat, setActiveChat } = props;
   const { chats, loaded: loadedChats, loading, addChat, deleteChat, refreshChats } = useChats();
   const { addChatActivity } = useActivityStore();
   const [isOpen, setIsOpen] = useState(false);
   const timePast = (date: Date | number) => formatDistanceToNow(date, { addSuffix: true });
-  const activeChatName = chats.find( c => c.id === activeChat )?.name;
-  const emptyChat = chats.find( c => !c.hasMessages && c.name === "New Chat" );
+  const activeChatName = chats.find(c => c.id === activeChat)?.name;
+  const emptyChat = chats.find(c => !c.hasMessages && c.name === "New Chat");
+
+  const createNewChat = useCallback(async (force?: boolean) => {
+    const hasUnusedSession = !!emptyChat;
+
+    if (!force && chats.length && hasUnusedSession) {
+      setActiveChat(emptyChat.id);
+      setIsOpen(false);
+      return null;
+    }
+
+    const chatName = "New Chat";
+    const chatID = await addChat(chatName);
+    if (chatID) {
+      setActiveChat(chatID);
+      setIsOpen(false);
+    }
+    return chatID;
+  }, [emptyChat, chats.length, addChat, setActiveChat]);
 
   useEffect(() => {
-    if (loadedChats && !emptyChat){
+    if (loadedChats && !emptyChat) {
       createNewChat();
     }
-  }, [loadedChats]);
+  }, [loadedChats, emptyChat, createNewChat]);
+
+  function sentMessageCallback() {
+    if (!activeChat) return;
+
+    addChatActivity(activeChat, activeChatName!);
+  }
 
   // Expose functions to parent via ref
   useImperativeHandle(ref, () => ({
@@ -37,7 +61,7 @@ export const ChatHistory = forwardRef<triggerHandler>((props, ref) => {
     sentMessageCallback
   }));
 
-  const handleNewChat = rateLimit( createNewChat, 1000);
+  const handleNewChat = rateLimit(() => createNewChat(), 1000);
 
   return (
     <div className="h-full relative">
@@ -89,8 +113,8 @@ export const ChatHistory = forwardRef<triggerHandler>((props, ref) => {
                     setIsOpen(false);
                   }}
                   className={`group flex items-start justify-between gap-2 p-3 rounded-md cursor-pointer transition-colors ${activeChat === chat.id
-                      ? "bg-white shadow-sm"
-                      : "bg-zinc-100 hover:bg-white"
+                    ? "bg-white shadow-sm"
+                    : "bg-zinc-100 hover:bg-white"
                     }`}
                 >
                   <div className="flex-1 min-w-0">
@@ -132,36 +156,12 @@ export const ChatHistory = forwardRef<triggerHandler>((props, ref) => {
     </div>
   );
 
-  async function createNewChat(force?: boolean) {
-    const hasUnusedSession = !!emptyChat;
-
-    if (!force && chats.length && hasUnusedSession) {
-      setActiveChat(emptyChat.id);
-      setIsOpen(false);
-      return null;
-    }
-
-    const chatName = "New Chat";
-    const chatID = await addChat(chatName);
-    if (chatID) {
-      setActiveChat(chatID);
-      setIsOpen(false);
-    }
-    return chatID
-  }
-
-  function sentMessageCallback(){
-    if (!activeChat) return 
-    
-    addChatActivity(activeChat, activeChatName!);
-  }
-  
-  function handleDeleteChat(id: number, e: React.MouseEvent){
+  function handleDeleteChat(id: number, e: React.MouseEvent) {
     e.stopPropagation();
     deleteChat(id);
-    if (id === activeChat){
+    if (id === activeChat) {
       createNewChat(true);
     }
-  };
+  }
 
 });

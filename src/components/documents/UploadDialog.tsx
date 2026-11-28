@@ -7,7 +7,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { AlertTriangleIcon, CheckCircle2, Loader2 } from 'lucide-react';
-import { Button } from '../ui/button';
 
 interface Props {
   open: boolean;
