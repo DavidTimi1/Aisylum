@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { Document } from '@/pages/Documents';
+import { MarkdownText } from '@/components/ui/markdown-text';
+import { supportedLanguages } from '@/lib/languageModules';
 
 interface Props {
   open: boolean;
@@ -86,7 +88,7 @@ const DocumentViewerDialog: React.FC<Props> = ({
 
             {activeTab === 'summary' && (
               document.summary ? (
-                <p className="text-sm text-foreground whitespace-pre-wrap">{document.summary}</p>
+                <MarkdownText content={document.summary} className="text-foreground" />
               ) : (
                 <div className="text-center py-8">
                   <FileDown className="h-12 w-12 mx-auto mb-3 text-foreground/20" />
@@ -115,9 +117,7 @@ const DocumentViewerDialog: React.FC<Props> = ({
                   <div className="mb-4 text-xs text-foreground/60">
                     Translated to: {document.targetLanguage?.toUpperCase()}
                   </div>
-                  <p className="text-sm text-foreground whitespace-pre-wrap">
-                    {document.translation}
-                  </p>
+                  <MarkdownText content={document.translation} className="text-foreground" />
                 </div>
               ) : (
                 <div className="text-center py-8">
@@ -129,14 +129,11 @@ const DocumentViewerDialog: React.FC<Props> = ({
                         <SelectValue placeholder="Select language" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="es">Spanish</SelectItem>
-                        <SelectItem value="fr">French</SelectItem>
-                        <SelectItem value="de">German</SelectItem>
-                        <SelectItem value="it">Italian</SelectItem>
-                        <SelectItem value="pt">Portuguese</SelectItem>
-                        <SelectItem value="zh">Chinese</SelectItem>
-                        <SelectItem value="ja">Japanese</SelectItem>
-                        <SelectItem value="ar">Arabic</SelectItem>
+                        {Object.entries(supportedLanguages).map(([code, name]) => (
+                          <SelectItem key={code} value={code}>
+                            {name}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                     <Button

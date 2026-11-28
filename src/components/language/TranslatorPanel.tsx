@@ -5,6 +5,7 @@ import { autoTranslate, useLanguageStore } from "@/stores/languageStore";
 import { ChevronDownIcon, ChevronUpIcon, Loader2Icon, MicIcon, Volume2Icon } from "lucide-react";
 import { listenOnce, speakText } from "@/lib/speech";
 import { toast } from "sonner";
+import { MarkdownText } from "@/components/ui/markdown-text";
 
 export default function TranslatorPanel() {
   const [input, setInput] = useState("");
@@ -47,7 +48,9 @@ export default function TranslatorPanel() {
       </div>
       {translation && (
         <div className="p-4 bg-background/50 border border-foreground/10 rounded-lg flex items-center justify-between gap-4">
-          <p className="text-foreground flex-1">{translation}</p>
+          <div className="text-foreground flex-1">
+            <MarkdownText content={translation} />
+          </div>
           <Button variant="ghost" size="icon" onClick={handlePlayTranslation} className="shrink-0">
             <Volume2Icon className="w-5 h-5" />
           </Button>

@@ -10,6 +10,7 @@ import {
 import { checkAIAvailability, AI_APIS, proofreadText, rewriteText, type RewriterOptions } from "@/lib/built-in-ai";
 import { callRemoteProofreadAPI, callRemoteRewriteAPI } from "@/services/remoteAI";
 import { toast } from "sonner";
+import { MarkdownText } from "@/components/ui/markdown-text";
 
 interface ContextualToolsProps {
   selectedText: string;
@@ -168,7 +169,9 @@ export function ContextualTools({ selectedText, onClear }: ContextualToolsProps)
 
         {result && (
           <div className="mt-2 p-3 bg-foreground/5 border border-border/50 rounded-lg text-sm text-foreground space-y-2 max-h-32 overflow-y-auto relative animate-in fade-in slide-in-from-top-1">
-            <p className="pr-8 whitespace-pre-wrap">{result}</p>
+            <div className="pr-8">
+              <MarkdownText content={result} />
+            </div>
             <Button
               size="icon"
               variant="secondary"

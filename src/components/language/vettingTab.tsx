@@ -4,6 +4,7 @@ import { CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 import { safeCreateChatSession } from "@/stores/useChatSessionStore";
 import { extractJsonString } from "@/lib/cleanJSON";
 import { toast } from "sonner";
+import { MarkdownText } from "@/components/ui/markdown-text";
 
 export function VettingTab() {
   const [inputText, setInputText] = useState("");
@@ -113,9 +114,7 @@ Do not write any markdown or extra text before or after the JSON.`;
               <CheckCircle2 className="h-4 w-4 text-primary" />
               Simplified Version
             </h3>
-            <p className="text-sm text-foreground leading-relaxed whitespace-pre-wrap">
-              {result.simplified}
-            </p>
+            <MarkdownText content={result.simplified} className="text-foreground" />
           </div>
 
           <div className="space-y-2 pt-4 border-t border-border">
