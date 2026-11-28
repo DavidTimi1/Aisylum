@@ -2,10 +2,12 @@ import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { languageModules } from "@/lib/languageModules";
 import { generateModuleLessons, useLanguageStore } from "@/stores/languageStore";
-import { AlertTriangleIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { AlertTriangleIcon, ChevronLeftIcon, ChevronRightIcon, Volume2, Mic, Loader2 } from "lucide-react";
 import useActivityStore from "@/stores/activityStore";
 import { errorToast } from "@/hooks/use-toast";
 import { LessonSkeleton } from "./LessonsSkeleton";
+import { speakText, listenOnce } from "@/lib/speech";
+import { toast } from "sonner";
 
 export default function LessonView() {
     const [lesson, setLesson] = useState<{ question: string; type: "speech" | "written"; answer: string }[]>([]);
@@ -54,7 +56,7 @@ export default function LessonView() {
                                     <p className="text-foreground">{idx + 1}. {item.question}</p>
 
                                     {item.type === "speech" && (
-                                        <p className="text-sm text-primary mt-2">[Speech Practice Required]</p>
+                                        <SpeechPractice targetText={item.answer} langCode={selectedLanguage || "en"} />
                                     )}
                                     {showAnswer && <p className="text-sm text-primary mt-2">{item.answer}</p>}
                                 </div>
@@ -173,4 +175,71 @@ function LessonErrorView({ message, onRetry }: { message: string; onRetry: () =>
       </div>
     );
   }
+
+function calculateSimilarity(str1: string, str2: string) {
+  const clean = (s: string) => s.toLowerCase().replace(/[.,\/#!$%\^&\*;:{}=\-_`~()?]/g, "").trim().split(/\s+/);
+  const words1 = clean(str1);
+  const words2 = clean(str2);
+  const matchCount = words1.filter(w => words2.includes(w)).length;
+  const maxLen = Math.max(words1.length, words2.length);
+  if (maxLen === 0) return 0;
+  return Math.round((matchCount / maxLen) * 100);
+}
+
+function SpeechPractice({ targetText, langCode }: { targetText: string; langCode: string }) {
+  const [isListening, setIsListening] = useState(false);
+  const [spokenText, setSpokenText] = useState("");
+  const [result, setResult] = useState<string | null>(null);
+
+  const mapLang = (l: string) => (l.length === 2 ? (l === "en" ? "en-US" : `${l}-${l.toUpperCase()}`) : l);
+
+  const handleListen = async () => {
+    try {
+      await speakText(targetText, mapLang(langCode));
+    } catch (e) {
+      toast.error("Text-to-speech failed");
+    }
+  };
+
+  const handleSpeak = async () => {
+    setIsListening(true);
+    setResult(null);
+    setSpokenText("");
+    try {
+      const res = await listenOnce(mapLang(langCode), 6000);
+      setSpokenText(res.transcript);
+      const score = calculateSimilarity(res.transcript, targetText);
+      if (score >= 75) {
+        setResult(`Success! Match Score: ${score}%`);
+      } else {
+        setResult(`Try again. Match Score: ${score}%`);
+      }
+    } catch (e: any) {
+      setResult("Speech recognition failed or timed out. Please try again.");
+    } finally {
+      setIsListening(false);
+    }
+  };
+
+  return (
+    <div className="mt-3 flex flex-col gap-2 p-3 bg-foreground/5 rounded-lg border border-foreground/10">
+      <p className="text-xs font-semibold text-foreground/60 uppercase tracking-wider">Pronunciation Practice</p>
+      <div className="flex gap-2">
+        <Button variant="outline" size="sm" onClick={handleListen}>
+          <Volume2 className="w-4 h-4 mr-1" /> Listen
+        </Button>
+        <Button size="sm" onClick={handleSpeak} disabled={isListening}>
+          {isListening ? (
+            <Loader2 className="w-4 h-4 animate-spin mr-1" />
+          ) : (
+            <Mic className="w-4 h-4 mr-1" />
+          )}
+          {isListening ? "Listening..." : "Speak"}
+        </Button>
+      </div>
+      {spokenText && <p className="text-xs text-foreground/75 mt-1">You said: "{spokenText}"</p>}
+      {result && <p className="text-xs font-semibold text-primary mt-1">{result}</p>}
+    </div>
+  );
+}
   
