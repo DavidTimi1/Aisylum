@@ -89,3 +89,54 @@ export async function callRemoteTranslateAPI(text: string, targetLanguage: strin
     const data = await response.json();
     return data.response ?? text;
 }
+
+
+export async function callRemoteTranscribeAPI(fileData: string, mimeType: string): Promise<string> {
+    const response = await fetchAPI('/api/transcribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fileData, mimeType }),
+    });
+
+    if (!response.ok) {
+        const msg = await response.text();
+        throw new Error(`Remote transcription failed: ${response.status} ${msg}`);
+    }
+
+    const data = await response.json();
+    return data.response;
+}
+
+
+export async function callRemoteProofreadAPI(text: string): Promise<string> {
+    const response = await fetchAPI('/api/proofreader', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+    });
+
+    if (!response.ok) {
+        const msg = await response.text();
+        throw new Error(`Remote proofreading failed: ${response.status} ${msg}`);
+    }
+
+    const data = await response.json();
+    return data.response;
+}
+
+
+export async function callRemoteRewriteAPI(text: string, options: any = {}): Promise<string> {
+    const response = await fetchAPI('/api/rewriter', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, options }),
+    });
+
+    if (!response.ok) {
+        const msg = await response.text();
+        throw new Error(`Remote rewrite failed: ${response.status} ${msg}`);
+    }
+
+    const data = await response.json();
+    return data.response ?? text;
+}
