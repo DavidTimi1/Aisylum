@@ -26,8 +26,9 @@ export function useMessages(chatID: number | undefined) {
     }
   };
 
-  const sendMessage = async (content: string) => {
-    if (!chatID) return;
+  const sendMessage = async (content: string, overrideChatID?: number) => {
+    const targetChatID = overrideChatID ?? chatID;
+    if (!targetChatID) return;
 
     setIsResponding(true);
     setIsError(false);
@@ -39,10 +40,10 @@ export function useMessages(chatID: number | undefined) {
     };
 
     try {
-      const chatSession = await getChatSession(chatID);
+      const chatSession = await getChatSession(targetChatID);
       const response = await chatSession!.prompt(content);
 
-      await saveMessageToDB(userMessage, chatID);
+      await saveMessageToDB(userMessage, targetChatID);
       setMessages((prevMessages) => [...prevMessages, userMessage]);
 
       const assistantMessage: Message = {
@@ -50,7 +51,7 @@ export function useMessages(chatID: number | undefined) {
         content: response,
         timestamp: new Date().toLocaleTimeString()
       };
-      await saveMessageToDB(assistantMessage, chatID);
+      await saveMessageToDB(assistantMessage, targetChatID);
 
       // Update local state
       setMessages((prevMessages) => [...prevMessages, assistantMessage]);
@@ -69,13 +70,16 @@ export function useMessages(chatID: number | undefined) {
 
   useEffect(() => {
     if (chatID) {
-      setMessages([]);
       setIsLoading(true);
 
       loadMessages(chatID)
         .then(() => {
           setIsLoading(false);
         });
+    } else {
+      setMessages([]);
+      setIsLoading(false);
+      setIsError(false);
     }
   }, [chatID]);
 
@@ -176,7 +180,21 @@ export async function changeChatName(chatID: number, newName: string): Promise<v
 }
 
 
-interface Chat {
+export async function createChatInDB(name: string): Promise<number> {
+  const db = await initDB();
+  const transaction = db.transaction(["chats"], "readwrite");
+  const store = transaction.objectStore("chats");
+  const chat = {
+    name,
+    lastModified: Date.now()
+  };
+
+  const chatID = await IDBPromise(store.add(chat));
+  return chatID as number;
+}
+
+
+export interface Chat {
   id: number;
   name: string;
   lastModified: number;
@@ -198,16 +216,40 @@ export const useChats = () => {
       const index = store.index("lastModified");
       const request = index.openCursor(null, "prev"); // Get in descending order
 
-      const results = [] as Chat[];
-      request.onsuccess = (event) => {
+      const rawResults = [] as Chat[];
+      request.onsuccess = async (event) => {
         const target = event.target as IDBRequest<IDBCursorWithValue | null> | null;
         const cursor = target?.result;
         if (cursor) {
-          results.push(cursor.value);
+          rawResults.push(cursor.value);
           cursor.continue();
 
         } else {
-          setChats(results);
+          // Filter out empty chats that have no messages so they never clutter history
+          const checkedChats = await Promise.all(
+            rawResults.map(async (chat) => {
+              const hasMessages = await chatHasMessages(chat.id);
+              return { ...chat, hasMessages };
+            })
+          );
+
+          const nonEmptyChats = checkedChats.filter((c) => c.hasMessages);
+
+          // Clean up any orphaned empty chats from DB in the background
+          const emptyChats = checkedChats.filter((c) => !c.hasMessages);
+          if (emptyChats.length > 0) {
+            try {
+              const cleanTx = db.transaction(["chats"], "readwrite");
+              const cleanStore = cleanTx.objectStore("chats");
+              for (const empty of emptyChats) {
+                cleanStore.delete(empty.id);
+              }
+            } catch (cleanErr) {
+              console.warn("Failed to clean empty chats:", cleanErr);
+            }
+          }
+
+          setChats(nonEmptyChats);
           setLoaded(true);
         }
       };
@@ -219,17 +261,9 @@ export const useChats = () => {
 
   const addChat = async (name: string) => {
     try {
-      const db = await initDB();
-      const transaction = db.transaction(["chats"], "readwrite");
-      const store = transaction.objectStore("chats");
-      const chat = {
-        name,
-        lastModified: Date.now()
-      };
-
-      const chatID = await IDBPromise(store.add(chat));
-      loadChats();
-      return chatID as number;
+      const chatID = await createChatInDB(name);
+      await loadChats();
+      return chatID;
 
     } catch (error) {
       console.error("Error adding chat:", error);

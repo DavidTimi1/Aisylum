@@ -1,38 +1,40 @@
 import { useEffect, useRef, useState } from "react";
 import { Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { changeChatName, useMessages } from "@/hooks/use-chat";
+import { changeChatName, createChatInDB, useMessages } from "@/hooks/use-chat";
 import { MessageList } from "@/components/aiChat/messageList";
-import { ChatHistory } from "@/components/aiChat/chatHistory";
+import { ChatHistory, type triggerHandler } from "@/components/aiChat/chatHistory";
 import { errorToast } from "@/hooks/use-toast";
 import { generateConversationTitle } from "@/stores/summarizerStore";
 import AIEnvDetection from "@/components/AIEnvDetection";
 import { AI_APIS } from "@/lib/built-in-ai";
+import { useLocation } from "react-router-dom";
 
 export default function Chat() {
+  const location = useLocation();
+  const initialChatId = (location.state as { chat?: number } | null)?.chat;
+
   const [input, setInput] = useState("");
-  const [chatID, setChatID] = useState<number>();
+  const [chatID, setChatID] = useState<number | undefined>(initialChatId);
   const [newMessage, setSentNewMessage] = useState(false);
   const { messages, sendMessage, isLoading, isResponding, isError } = useMessages(chatID);
 
-  const childRef = useRef<{
-    refreshChats: () => void,
-    sentMessageCallback: () => void
-  }>(null);
+  const childRef = useRef<triggerHandler>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  // set a chat name
+  // set a chat name once the first assistant response arrives
   const isFirstConvo = messages.filter(msg => msg.role === 'assistant').length === 1;
   useEffect(() => {
     if (isFirstConvo && newMessage) {
       const contextIndex = messages.findIndex(msg => msg.role === 'assistant');
-      const slice = messages.slice(0, contextIndex);
+      const slice = messages.slice(0, contextIndex + 1);
       generateConversationTitle(slice).then(async (chatTitle) => {
         if (chatID !== undefined) {
           await changeChatName(chatID, chatTitle);
           childRef.current?.refreshChats();
         }
       });
+      setSentNewMessage(false);
     }
   }, [isFirstConvo, newMessage, messages, chatID]);
 
@@ -108,15 +110,6 @@ export default function Chat() {
 
             <form onSubmit={handleSubmit} className="border-t border-border bg-card px-4 py-2 lg:px-6">
               <div className="flex gap-2 items-end">
-                {/* <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="shrink-0"
-              >
-                <Mic className="h-5 w-5" />
-              </Button> */}
-
                 <textarea
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
@@ -152,22 +145,30 @@ export default function Chat() {
     if (!input.trim() || isLoading || isResponding) return;
 
     dispatchMessage();
-  };
+  }
 
   async function resendMessage() {
     dispatchMessage();
   }
 
   async function dispatchMessage() {
+    let targetChatID = chatID;
+
     try {
-      await sendMessage(input);
+      // Lazily create the chat record in DB only when the user actually sends a message
+      if (targetChatID === undefined) {
+        targetChatID = await createChatInDB("New Chat");
+        setChatID(targetChatID);
+      }
+
+      await sendMessage(input, targetChatID);
       setInput("");
       setSentNewMessage(true);
-      childRef.current?.sentMessageCallback();
+      childRef.current?.sentMessageCallback(targetChatID);
       scrollToBottom();
 
     } catch {
-      errorToast("Error Sending Message")
+      errorToast("Error Sending Message");
     }
   }
 
