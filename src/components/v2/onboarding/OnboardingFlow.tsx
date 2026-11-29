@@ -151,12 +151,12 @@ export function OnboardingFlow({
                   <span>Step 2 of 3 · Device Privacy</span>
                 </div>
                 <h1 className="text-2xl font-bold editorial-heading text-foreground">
-                  Optional passcode lock
+                  Optional PIN for saved documents
                 </h1>
                 <p className="text-sm text-muted-foreground">
-                  By default, documents stay in temporary memory only. Set a
-                  passcode if you want to save encrypted documents on this
-                  device.
+                  By default, documents stay in temporary browser memory and
+                  disappear when you close this tab. Set a PIN only if you want
+                  to save encrypted documents on this device.
                 </p>
               </div>
 
@@ -165,7 +165,7 @@ export function OnboardingFlow({
                   type="password"
                   value={passcode}
                   onChange={(e) => setPasscode(e.target.value)}
-                  placeholder="Optional passcode (min 4 characters)..."
+                  placeholder="Optional PIN (min 4 characters)..."
                   className="w-full rounded-lg border border-input bg-card px-3.5 py-2.5 text-sm text-foreground"
                 />
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -174,7 +174,7 @@ export function OnboardingFlow({
                     onClick={() => setPage(3)}
                     className="text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
                   >
-                    Use temporary memory only →
+                    Use temporary session only →
                   </button>
 
                   <Button
@@ -184,7 +184,7 @@ export function OnboardingFlow({
                     onClick={handleInitVault}
                     className="bg-foreground text-background"
                   >
-                    {vaultSaved ? "Passcode Set" : "Set Passcode"}
+                    {vaultSaved ? "PIN Set" : "Set PIN"}
                   </Button>
                 </div>
               </div>

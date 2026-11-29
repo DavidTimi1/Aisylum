@@ -47,8 +47,8 @@ export function SettingsPage({
           Settings
         </h1>
         <p className="text-sm text-muted-foreground">
-          Reading language, appearance, on-device AI model, and passcode-locked
-          local storage.
+          Reading language, appearance, on-device AI model, and saved
+          documents.
         </p>
       </header>
 
@@ -94,10 +94,10 @@ export function SettingsPage({
             <div className="flex items-center justify-between gap-3">
               <div>
                 <div className="text-sm font-bold text-foreground">
-                  Paper Theme
+                  Theme
                 </div>
                 <div className="text-xs text-muted-foreground">
-                  {isDark ? "Dark Charcoal Ink" : "Warm Archival Paper"}
+                  {isDark ? "Dark" : "Light"}
                 </div>
               </div>
               <Button
@@ -109,12 +109,12 @@ export function SettingsPage({
                 {isDark ? (
                   <>
                     <Sun className="w-4 h-4 me-1.5" />
-                    Light Paper
+                    Light
                   </>
                 ) : (
                   <>
                     <Moon className="w-4 h-4 me-1.5" />
-                    Dark Ink
+                    Dark
                   </>
                 )}
               </Button>
@@ -174,7 +174,7 @@ export function SettingsPage({
                   Setup Wizard
                 </div>
                 <div className="text-xs text-muted-foreground">
-                  Re-run language and vault setup
+                  Re-run language and privacy setup
                 </div>
               </div>
               <Button
@@ -190,7 +190,7 @@ export function SettingsPage({
           </section>
         </div>
 
-        {/* Right Column: Encrypted Vault & Emergency Wipe */}
+        {/* Right Column: Saved Document & Emergency Wipe */}
         <div>
           <VaultControlCard
             currentSnapshot={currentSnapshot}
