@@ -33,9 +33,26 @@ export function changeTheme() {
     const root = document.querySelector(":root");
     const colorScheme = ensureColorScheme();
 
+    const style = document.createElement("style");
+    style.appendChild(
+        document.createTextNode(
+            "*, *::before, *::after { transition: none !important; }"
+        )
+    );
+    document.head.appendChild(style);
+
     colorScheme?.setAttribute('content', newTheme);
     root?.classList.remove(theme);
     root?.classList.add(newTheme);
+
+    // Force reflow so the new theme paints immediately without transition interpolation
+    void window.getComputedStyle(document.documentElement).opacity;
+
+    requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+            style.remove();
+        });
+    });
 
     try {
         localStorage.setItem("theme", newTheme);
