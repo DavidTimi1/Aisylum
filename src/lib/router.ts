@@ -140,9 +140,15 @@ export async function analyzeMaskedLetter(options: {
   redactionItems: RedactionItem[];
   targetLanguageCode: string;
   allowMaskedCloud: boolean;
+  useOnDeviceAI?: boolean;
 }): Promise<LetterAnalysisResult> {
-  const { maskedText, redactionItems, targetLanguageCode, allowMaskedCloud } =
-    options;
+  const {
+    maskedText,
+    redactionItems,
+    targetLanguageCode,
+    allowMaskedCloud,
+    useOnDeviceAI = true,
+  } = options;
   const startTime = performance.now();
   const sentences = indexLetterSentences(maskedText, redactionItems);
   const numberedTranscript = sentences
@@ -151,17 +157,20 @@ export async function analyzeMaskedLetter(options: {
 
   const langInfo = getLanguageInfo(targetLanguageCode);
   const capability = await probeDeviceCapability(targetLanguageCode);
-  const canRunStrictlyLocal = capability.canRunOnDeviceForLang(targetLanguageCode);
+  const canRunStrictlyLocal =
+    useOnDeviceAI && capability.canRunOnDeviceForLang(targetLanguageCode);
 
   if (!canRunStrictlyLocal && !allowMaskedCloud) {
     throw new Error(
-      `Local on-device AI is not available for ${langInfo.englishName}. Please consent to Masked Cloud mode to analyze this letter.`
+      `Local on-device AI is disabled or unavailable for ${langInfo.englishName}. Please consent to Masked Cloud mode to analyze this letter.`
     );
   }
 
   const policyMode: PolicyMode = canRunStrictlyLocal
     ? "only-on-device"
-    : "prefer-on-device";
+    : useOnDeviceAI
+    ? "prefer-on-device"
+    : "only-in-cloud";
 
   const analysisSchema: Record<string, unknown> = {
     type: "object",
@@ -218,44 +227,16 @@ export async function analyzeMaskedLetter(options: {
 
   const prompt = `Analyze this numbered, privacy-masked official letter and return the JSON response in ${langInfo.englishName}:\n\n${numberedTranscript}`;
 
-  let inferenceSource: InferenceSourceType = "ON_DEVICE";
-  let modelUsed = "Gemini Nano (On-Device)";
-  let rawJsonText = "";
-
-  try {
-    const res = await runHybridInference({
-      mode: policyMode,
-      prompt,
-      systemInstruction,
-      responseJsonSchema: analysisSchema,
-      outputLanguage: targetLanguageCode,
-    });
-    rawJsonText = res.text;
-    inferenceSource = res.inferenceSource;
-    modelUsed = res.modelUsed;
-  } catch (err) {
-    // If local/cloud call fails (e.g. offline without Nano or no Firebase API key configured), use deterministic local heuristic parser so the user is never stranded
-    const fallback = buildLocalHeuristicAnalysis(
-      sentences,
-      langInfo.englishName
-    );
-    const durationMs = Math.round(performance.now() - startTime);
-    useLedgerStore.getState().addEntry({
-      step: "Explain letter & extract deadlines",
-      policyMode: "local-deterministic",
-      inferenceSource: "LOCAL_RULE",
-      modelName: "Local Deterministic Fallback Parser (Offline)",
-      payloadSent: numberedTranscript,
-      bytesSentToCloud: 0,
-      durationMs,
-      redactedCount: redactionItems.filter((i) => i.enabled).length,
-      note:
-        err instanceof Error
-          ? `Model unavailable (${err.message.slice(0, 80)}); extracted deadlines locally.`
-          : "Extracted deadlines locally.",
-    });
-    return fallback;
-  }
+  const res = await runHybridInference({
+    mode: policyMode,
+    prompt,
+    systemInstruction,
+    responseJsonSchema: analysisSchema,
+    outputLanguage: targetLanguageCode,
+  });
+  const rawJsonText = res.text;
+  const inferenceSource = res.inferenceSource;
+  const modelUsed = res.modelUsed;
 
   const durationMs = Math.round(performance.now() - startTime);
   const bytesSent =
@@ -280,9 +261,8 @@ export async function analyzeMaskedLetter(options: {
 
   const cleanedJson = extractJsonString(rawJsonText);
   if (!cleanedJson) {
-    return buildLocalHeuristicAnalysis(
-      sentences,
-      langInfo.englishName
+    throw new Error(
+      `AI model (${modelUsed}) did not return valid JSON for document analysis.`
     );
   }
 
@@ -356,10 +336,11 @@ export async function analyzeMaskedLetter(options: {
       inferenceSource,
       modelUsed,
     };
-  } catch {
-    return buildLocalHeuristicAnalysis(
-      sentences,
-      langInfo.englishName
+  } catch (parseErr) {
+    throw new Error(
+      `Failed to parse document analysis JSON from ${modelUsed}: ${
+        parseErr instanceof Error ? parseErr.message : "Invalid JSON"
+      }`
     );
   }
 }
@@ -373,11 +354,18 @@ export async function draftMaskedReply(options: {
   redactionItems: RedactionItem[];
   targetLanguageCode: string;
   userIntentNote: string;
+  useOnDeviceAI?: boolean;
 }): Promise<DraftReplyResult> {
-  const { maskedText, redactionItems, targetLanguageCode, userIntentNote } =
-    options;
+  const {
+    maskedText,
+    redactionItems,
+    targetLanguageCode,
+    userIntentNote,
+    useOnDeviceAI = true,
+  } = options;
   const startTime = performance.now();
   const langInfo = getLanguageInfo(targetLanguageCode);
+  const replyMode = useOnDeviceAI ? "prefer-on-device" : "only-in-cloud";
 
   const replySchema: Record<string, unknown> = {
     type: "object",
@@ -409,37 +397,16 @@ export async function draftMaskedReply(options: {
     "Confirm receipt of the letter, confirm attendance/compliance with all stated deadlines, and reference my case number."
   }`;
 
-  let inferenceSource: InferenceSourceType = "ON_DEVICE";
-  let modelUsed = "Gemini Nano (On-Device)";
-  let rawText = "";
-
-  try {
-    const res = await runHybridInference({
-      mode: "prefer-on-device",
-      prompt,
-      systemInstruction,
-      responseJsonSchema: replySchema,
-      outputLanguage: targetLanguageCode,
-    });
-    rawText = res.text;
-    inferenceSource = res.inferenceSource;
-    modelUsed = res.modelUsed;
-  } catch {
-    const fallback = buildLocalTemplateReply(redactionItems, userIntentNote);
-    const durationMs = Math.round(performance.now() - startTime);
-    useLedgerStore.getState().addEntry({
-      step: "Draft formal reply & re-insert details locally",
-      policyMode: "local-deterministic",
-      inferenceSource: "LOCAL_RULE",
-      modelName: "Local Structured Reply Template (Offline)",
-      payloadSent: prompt,
-      bytesSentToCloud: 0,
-      durationMs,
-      redactedCount: redactionItems.filter((i) => i.enabled).length,
-      note: "Generated formal reply template locally and re-inserted personal details on device.",
-    });
-    return fallback;
-  }
+  const res = await runHybridInference({
+    mode: replyMode,
+    prompt,
+    systemInstruction,
+    responseJsonSchema: replySchema,
+    outputLanguage: targetLanguageCode,
+  });
+  const rawText = res.text;
+  const inferenceSource = res.inferenceSource;
+  const modelUsed = res.modelUsed;
 
   const durationMs = Math.round(performance.now() - startTime);
   const bytesSent =
@@ -449,7 +416,7 @@ export async function draftMaskedReply(options: {
 
   useLedgerStore.getState().addEntry({
     step: "Draft formal reply (Masked) + Local Rehydration",
-    policyMode: "prefer-on-device",
+    policyMode: replyMode,
     inferenceSource,
     modelName: modelUsed,
     payloadSent: prompt,
@@ -464,7 +431,9 @@ export async function draftMaskedReply(options: {
 
   const jsonStr = extractJsonString(rawText);
   if (!jsonStr) {
-    return buildLocalTemplateReply(redactionItems, userIntentNote);
+    throw new Error(
+      `AI model (${modelUsed}) did not return valid JSON for the draft reply.`
+    );
   }
 
   try {
@@ -474,9 +443,12 @@ export async function draftMaskedReply(options: {
       replyTranslationInUserLang?: string;
     };
 
-    const maskedReply =
-      parsed.maskedReplyOfficial ||
-      buildLocalTemplateReply(redactionItems, userIntentNote).maskedReplyOfficial;
+    const maskedReply = parsed.maskedReplyOfficial;
+    if (!maskedReply) {
+      throw new Error(
+        `AI model (${modelUsed}) returned JSON without a maskedReplyOfficial field.`
+      );
+    }
 
     return {
       subjectLine: rehydrateText(
@@ -492,180 +464,11 @@ export async function draftMaskedReply(options: {
       inferenceSource,
       modelUsed,
     };
-  } catch {
-    return buildLocalTemplateReply(redactionItems, userIntentNote);
+  } catch (parseErr) {
+    throw new Error(
+      `Failed to parse draft reply JSON from ${modelUsed}: ${
+        parseErr instanceof Error ? parseErr.message : "Invalid JSON"
+      }`
+    );
   }
-}
-
-/**
- * Offline deterministic fallback parser so deadlines & evidence links always work even without internet or Gemini Nano.
- */
-function buildLocalHeuristicAnalysis(
-  sentences: IndexedSentence[],
-  languageName: string
-): LetterAnalysisResult {
-  const monthNames: Record<string, string> = {
-    january: "01",
-    february: "02",
-    march: "03",
-    april: "04",
-    may: "05",
-    june: "06",
-    july: "07",
-    august: "08",
-    september: "09",
-    october: "10",
-    november: "11",
-    december: "12",
-    januar: "01",
-    februar: "02",
-    märz: "03",
-    mai: "05",
-    juni: "06",
-    juli: "07",
-    oktober: "10",
-    dezember: "12",
-    janvier: "01",
-    février: "02",
-    mars: "03",
-    avril: "04",
-    juin: "06",
-    juillet: "07",
-    août: "08",
-    septembre: "09",
-    octobre: "10",
-    novembre: "11",
-    décembre: "12",
-  };
-
-  const datePattern =
-    /\b(?:([A-Za-zäöüéû]+)\s+(\d{1,2}),?\s+(202\d)|(\d{1,2})\.?\s+([A-Za-zäöüéû]+)\s+(202\d)|(202\d)-(\d{2})-(\d{2}))\b/i;
-
-  const deadlines: ExtractedDeadline[] = [];
-  const seenDates = new Set<string>();
-
-  for (const s of sentences) {
-    // Skip the letter's header notice date
-    if (/Notice Date|Bescheid-Datum|Date du courrier/i.test(s.originalText)) {
-      continue;
-    }
-
-    const match = s.originalText.match(datePattern);
-    if (match) {
-      let iso = "2026-12-14";
-      const display = match[0];
-
-      if (match[1] && match[2] && match[3]) {
-        const m = monthNames[match[1].toLowerCase()] || "12";
-        const d = match[2].padStart(2, "0");
-        iso = `${match[3]}-${m}-${d}`;
-      } else if (match[4] && match[5] && match[6]) {
-        const m = monthNames[match[5].toLowerCase()] || "12";
-        const d = match[4].padStart(2, "0");
-        iso = `${match[6]}-${m}-${d}`;
-      } else if (match[7] && match[8] && match[9]) {
-        iso = `${match[7]}-${match[8]}-${match[9]}`;
-      }
-
-      const key = `${iso}_${s.id}`;
-      if (!seenDates.has(iso) && deadlines.length < 5) {
-        seenDates.add(iso);
-        seenDates.add(key);
-        deadlines.push({
-          id: `dl_local_${deadlines.length}`,
-          title: `Required Action by ${display}`,
-          dueDateISO: iso,
-          dueDateDisplay: display,
-          actionRequired: s.originalText,
-          urgency: deadlines.length === 0 ? "critical" : "high",
-          sourceSentenceId: s.id,
-          verbatimQuote: s.originalText,
-        });
-      }
-    }
-  }
-
-  const authority =
-    sentences[0]?.originalText || "Official Issuing Authority";
-  const purposeSentence =
-    sentences.find((s) =>
-      /NOTICE|OBJET|AUFFORDERUNG|INTERVIEW|RENEWAL/i.test(s.originalText)
-    ) || sentences[1];
-
-  return {
-    senderAuthority: authority,
-    documentPurpose:
-      purposeSentence?.originalText ||
-      "Official Notice Requiring Timely Response",
-    plainSummary: `This official letter from ${authority} requires your attention and timely response. We identified ${deadlines.length} key date(s) with required actions in the document. Review each deadline below and click its source link to verify the exact sentence in the original letter. (Offline local extraction mode · Display language: ${languageName})`,
-    deadlines,
-    actionChecklist:
-      deadlines.length > 0
-        ? deadlines.map(
-            (d) =>
-              `By ${d.dueDateDisplay}: ${d.actionRequired}`
-          )
-        : [
-            "Review the highlighted sentences in the letter.",
-            "Prepare copies of your case reference and requested documents.",
-            "Send a written confirmation before the deadline.",
-          ],
-    sentences,
-    inferenceSource: "LOCAL_RULE",
-    modelUsed: "Local Deterministic Parser (Offline)",
-  };
-}
-
-function buildLocalTemplateReply(
-  redactionItems: RedactionItem[],
-  userIntentNote: string
-): DraftReplyResult {
-  const nameItem = redactionItems.find((i) => i.category === "NAME" && i.enabled);
-  const caseItem = redactionItems.find((i) => i.category === "CASE_ID" && i.enabled);
-  const addressItem = redactionItems.find((i) => i.category === "ADDRESS" && i.enabled);
-  const phoneItem = redactionItems.find((i) => i.category === "PHONE" && i.enabled);
-
-  const nameToken = nameItem?.placeholder || "[NAME_1]";
-  const caseToken = caseItem?.placeholder || "[CASE_ID_1]";
-  const addrToken = addressItem?.placeholder || "[ADDRESS_1]";
-  const phoneToken = phoneItem?.placeholder || "[PHONE_1]";
-
-  const maskedDraft = `From: ${nameToken}
-Address: ${addrToken}
-Contact: ${phoneToken}
-Case / Reference Number: ${caseToken}
-Date: ${new Date().toISOString().slice(0, 10)}
-
-Subject: Official Response Regarding Case ${caseToken}
-
-To the Adjudication / Case Processing Unit,
-
-I, ${nameToken}, am writing in response to your recent official notice concerning Case Number ${caseToken}.
-
-${
-  userIntentNote.trim()
-    ? userIntentNote.trim()
-    : "I confirm receipt of your notice and confirm that I will comply with the stated requirements and attend any scheduled appointment. Please find my updated verification documents enclosed."
-}
-
-Please send any further written correspondence to my address at ${addrToken}.
-
-Sincerely,
-
-${nameToken}
-Case Reference: ${caseToken}`;
-
-  const rehydrated = rehydrateText(maskedDraft, redactionItems);
-
-  return {
-    subjectLine: rehydrateText(
-      `Official Response Regarding Case ${caseToken}`,
-      redactionItems
-    ),
-    maskedReplyOfficial: maskedDraft,
-    rehydratedReplyOfficial: rehydrated,
-    replyTranslationInUserLang: rehydrated,
-    inferenceSource: "LOCAL_RULE",
-    modelUsed: "Local Structured Reply Template (Offline)",
-  };
 }
