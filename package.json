@@ -9,6 +9,7 @@
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
     "preview": "vite preview",
+    "test": "node --test src/lib/redact.test.ts",
     "typecheck": "tsc -b --noEmit",
     "check": "pnpm run lint && pnpm run typecheck",
     "prepare": "husky"
