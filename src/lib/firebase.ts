@@ -2,7 +2,6 @@ import { initializeApp, getApps, type FirebaseApp } from "@firebase/app";
 import {
   initializeAppCheck,
   ReCaptchaEnterpriseProvider,
-  CustomProvider,
 } from "@firebase/app-check";
 import {
   getAI,
@@ -10,6 +9,7 @@ import {
   GoogleAIBackend,
   InferenceMode,
   InferenceSource,
+  ThinkingLevel,
   type GenerativeModel,
   type HybridParams,
   type SchemaRequest,
@@ -18,11 +18,13 @@ import {
 import { AI_APIS, checkAIAvailability, createChatSession } from "./built-in-ai";
 import type { InferenceSourceType } from "./ledger";
 
+const env = import.meta.env ?? ({} as Record<string, string | undefined>);
+
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  apiKey: env.VITE_FIREBASE_API_KEY,
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: env.VITE_FIREBASE_PROJECT_ID,
+  appId: env.VITE_FIREBASE_APP_ID,
 };
 
 export function hasFirebaseCloudConfig(): boolean {
@@ -60,7 +62,7 @@ export function getFirebaseApp(): FirebaseApp {
     appCheckInitialized = true;
     try {
       const debugToken = import.meta.env.VITE_FIREBASE_APPCHECK_DEBUG_TOKEN;
-      if (debugToken) {
+      if (import.meta.env.DEV && debugToken) {
         (
           self as unknown as {
             FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean | string;
@@ -74,17 +76,6 @@ export function getFirebaseApp(): FirebaseApp {
         initializeAppCheck(appInstance, {
           provider: new ReCaptchaEnterpriseProvider(siteKey),
           isTokenAutoRefreshEnabled: true,
-        });
-      } else if (hasFirebaseCloudConfig()) {
-        // Lightweight fallback provider when running locally without a production ReCaptcha Enterprise key
-        initializeAppCheck(appInstance, {
-          provider: new CustomProvider({
-            getToken: async () => ({
-              token: "local-dev-appcheck-token",
-              expireTimeMillis: Date.now() + 3600 * 1000,
-            }),
-          }),
-          isTokenAutoRefreshEnabled: false,
         });
       }
     } catch (err) {
@@ -117,7 +108,8 @@ const MODE_MAP = {
 } as const;
 
 export function createHybridGenerativeModel(
-  options: Omit<HybridGenerateOptions, "prompt">
+  options: Omit<HybridGenerateOptions, "prompt">,
+  cloudModelOverride?: string
 ): GenerativeModel {
   const app = getFirebaseApp();
   const ai = getAI(app, { backend: new GoogleAIBackend() });
@@ -125,6 +117,7 @@ export function createHybridGenerativeModel(
   const lang = options.outputLanguage || "en";
   const supportedOnDeviceLangs = ["en", "es", "fr", "de", "ja"];
   const onDeviceLang = supportedOnDeviceLangs.includes(lang) ? lang : "en";
+  const cloudModel = cloudModelOverride ?? "gemini-3.8-flash";
 
   const hybridParams: HybridParams = {
     mode: MODE_MAP[options.mode],
@@ -138,10 +131,11 @@ export function createHybridGenerativeModel(
         : undefined,
     },
     inCloudParams: {
-      model: "gemini-2.5-flash",
+      model: cloudModel,
       systemInstruction: options.systemInstruction,
-      generationConfig:
-        options.responseJsonSchema || options.responseSchema
+      generationConfig: {
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        ...(options.responseJsonSchema || options.responseSchema
           ? {
               responseMimeType: "application/json",
               ...(options.responseJsonSchema
@@ -151,11 +145,22 @@ export function createHybridGenerativeModel(
                 ? { responseSchema: options.responseSchema }
                 : {}),
             }
-          : undefined,
+          : {}),
+      },
     },
   };
 
   return getGenerativeModel(ai, hybridParams);
+}
+
+function isTransientCloudError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    msg.includes("503") ||
+    msg.includes("UNAVAILABLE") ||
+    msg.includes("Deadline expired") ||
+    msg.includes("429")
+  );
 }
 
 /**
@@ -167,14 +172,33 @@ export function createHybridGenerativeModel(
 export async function runHybridInference(
   options: HybridGenerateOptions
 ): Promise<HybridGenerateResult> {
-  const fullPrompt = options.systemInstruction
-    ? `${options.systemInstruction}\n\n---\n\n${options.prompt}`
-    : options.prompt;
+  const inputPrompt =
+    options.mode === "only-in-cloud"
+      ? options.prompt
+      : options.systemInstruction
+      ? `${options.systemInstruction}\n\n---\n\n${options.prompt}`
+      : options.prompt;
 
-  // Attempt via Firebase AI Logic SDK first
+  // Attempt via Firebase AI Logic SDK first; if primary cloud model hits transient 503/429, retry with gemini-3.5-flash-lite
   try {
+    let cloudModelLabel = "Gemini 3.8 Flash (Firebase AI Logic · Cloud)";
     const model = createHybridGenerativeModel(options);
-    const result = await model.generateContent(fullPrompt);
+    let result;
+    try {
+      result = await model.generateContent(inputPrompt);
+    } catch (firstErr) {
+      if (options.mode !== "only-on-device" && isTransientCloudError(firstErr)) {
+        await new Promise((r) => setTimeout(r, 800));
+        const fastCloudModel = createHybridGenerativeModel(
+          options,
+          "gemini-3.5-flash-lite"
+        );
+        cloudModelLabel = "Gemini 3.5 Flash-Lite (Firebase AI Logic · Cloud)";
+        result = await fastCloudModel.generateContent(inputPrompt);
+      } else {
+        throw firstErr;
+      }
+    }
     const text = result.response.text();
     const sdkSource = result.response.inferenceSource;
 
@@ -191,7 +215,7 @@ export async function runHybridInference(
       modelUsed:
         inferenceSource === "ON_DEVICE"
           ? "Gemini Nano (Firebase AI Logic · On-Device)"
-          : "Gemini 2.5 Flash (Firebase AI Logic · Cloud)",
+          : cloudModelLabel,
     };
   } catch (sdkError) {
     // If ONLY_ON_DEVICE was requested or cloud config isn't set, try direct Chrome Prompt API before failing
