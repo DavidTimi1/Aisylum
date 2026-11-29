@@ -53,7 +53,7 @@ export function LedgerPage() {
 
         <div className="paper-sheet p-4 rounded-xl border border-border flex items-center justify-between">
           <div>
-            <div className="text-xs text-muted-foreground">Cloud Egress</div>
+            <div className="text-xs text-muted-foreground">Sent to Cloud</div>
             <div className="text-2xl font-bold font-mono text-foreground mt-0.5">
               {formatLedgerBytes(totalCloudBytes)}
             </div>

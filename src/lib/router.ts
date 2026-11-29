@@ -245,7 +245,7 @@ export async function analyzeMaskedLetter(options: {
       : 0;
 
   useLedgerStore.getState().addEntry({
-    step: "Explain letter & extract deadlines",
+    step: "Explain the document and find deadlines",
     policyMode,
     inferenceSource,
     modelName: modelUsed,
@@ -255,8 +255,8 @@ export async function analyzeMaskedLetter(options: {
     redactedCount: redactionItems.filter((i) => i.enabled).length,
     note:
       inferenceSource === "ON_DEVICE"
-        ? "Executed 100% on-device. Zero bytes left the browser."
-        : "Executed via Firebase AI Logic on masked text only. Personal identifiers remained on device.",
+        ? "Ran on your device. Nothing was sent."
+        : "Sent to the cloud with your personal details hidden.",
   });
 
   const cleanedJson = extractJsonString(rawJsonText);
@@ -415,7 +415,7 @@ export async function draftMaskedReply(options: {
       : 0;
 
   useLedgerStore.getState().addEntry({
-    step: "Draft formal reply (Masked) + Local Rehydration",
+    step: "Write the reply",
     policyMode: replyMode,
     inferenceSource,
     modelName: modelUsed,
@@ -425,8 +425,8 @@ export async function draftMaskedReply(options: {
     redactedCount: redactionItems.filter((i) => i.enabled).length,
     note:
       inferenceSource === "ON_DEVICE"
-        ? "Drafted 100% on-device and rehydrated locally."
-        : "Drafted using masked placeholders only; real name and case ID re-inserted locally on device.",
+        ? "Ran on your device. Nothing was sent."
+        : "Sent to the cloud with your personal details hidden. Your real details were added back on your device.",
   });
 
   const jsonStr = extractJsonString(rawText);

@@ -113,19 +113,19 @@ export async function maskPersonalDetails(
   const durationMs = Math.round(performance.now() - startTime);
 
   useLedgerStore.getState().addEntry({
-    step: "Mask personal details (PII Redaction)",
+    step: "Hide personal details",
     policyMode: usedNanoPass ? "only-on-device" : "local-deterministic",
     inferenceSource: usedNanoPass ? "ON_DEVICE" : "LOCAL_RULE",
     modelName: usedNanoPass
-      ? "Local Regex + Gemini Nano (only-on-device)"
-      : "Local Deterministic Regex Engine",
-    payloadSent: "[Processed 100% locally in browser memory — 0 bytes transmitted]",
+      ? "Built-in rules + Gemini Nano (on-device)"
+      : "Built-in rules",
+    payloadSent: "Nothing was sent. This step ran on your device.",
     bytesSentToCloud: 0,
     durationMs,
     redactedCount: finalItems.filter((i) => i.enabled).length,
     note: usedNanoPass
-      ? "Enhanced with on-device Gemini Nano entity recognition."
-      : "Local regex rules applied. Use Tap-to-Mask on Screen 2 to mask any additional names or addresses.",
+      ? "Found with help from the on-device AI."
+      : "Found using built-in rules. Tap any word in the next step to hide more.",
   });
 
   return {
