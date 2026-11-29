@@ -1,8 +1,8 @@
 {
   "id": "Aisylum-webapp",
-  "short_name": "Aisylum",
-  "name": "Aisylum",
-  "description": "Private, secure, offline-ready AI tools for everyone.",
+  "short_name": "DocReader",
+  "name": "Document Desk",
+  "description": "Private document reader and deadline organizer.",
   "icons": [
     {
       "src": "/images/logo512.png",
@@ -10,16 +10,16 @@
       "sizes": "512x512"
     },
     {
-       "src": "/images/512-maskable.png",
-       "type": "image/png",
-       "sizes": "512x512",
-       "purpose": "maskable"
+      "src": "/images/512-maskable.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "maskable"
     }
   ],
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "theme_color": "gray",
-  "background_color": "gray",
+  "theme_color": "#FAF8F4",
+  "background_color": "#FAF8F4",
   "prefer_related_applications": false
 }

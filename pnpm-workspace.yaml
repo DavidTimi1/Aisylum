@@ -1,6 +1,7 @@
 packages:
   - '.'
 allowBuilds:
+  '@firebase/util': true
   '@swc/core': true
   esbuild: true
   tesseract.js: true

@@ -2,7 +2,12 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import { getFirebaseApp, hasFirebaseCloudConfig } from './lib/firebase'
 // import reportWebVitals from './reportWebVitals'
+
+if (hasFirebaseCloudConfig()) {
+  getFirebaseApp()
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
