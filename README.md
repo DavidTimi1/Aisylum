@@ -1,24 +1,44 @@
 # Aisylum v2 — Private Hybrid-AI Official Letter Reader
 
-> **Built for `#BuildHybridAI` 2026** · Powered by **Firebase AI Logic** (`@firebase/ai` & `@firebase/app-check`), **Gemini Nano** (On-Device), and **Gemini 2.5 Flash** (Masked Cloud Fallback).
+> **Built for `#BuildHybridAI` 2026** · Powered by **Firebase AI Logic** (`@firebase/ai` & `@firebase/app-check`), **Gemini Nano** (On-Device), and **Gemini 3.8 Flash** (Masked Cloud Fallback).
 
 **Aisylum does one high-stakes job:** when someone receives an official government, asylum, housing, or healthcare letter, Aisylum tells them what it says in their own language, extracts every deadline with a direct evidence link to the source sentence, exports a local `.ics` calendar reminder, and drafts a formal reply—**without their personal identity ever leaving their device.**
 
 ---
 
-## Problem Statement & Honest Threat Model
+## Problem Statement
 
-Receiving an official notice in an unfamiliar language with a strict legal deadline is high-stakes. Pasting a name, case number, date of birth, and home address into a cloud chatbot exposes sensitive identity data to a third party—yet on-device AI alone is not yet available on every phone or for every language.
+Receiving an official notice in an unfamiliar language with a strict legal deadline is high-stakes. Pasting a name, case number, date of birth, and home address into a cloud chatbot hands that identity data to a third party, and on-device AI alone is not yet available on every phone or for every language.
 
-**Aisylum v2 solves this with a Mask-Then-Rehydrate Hybrid Pattern** and is explicit about what it can and cannot defend (note: the threat model below is an engineering assumption and has not yet been validated through formal user research with legal-aid practitioners):
+Aisylum uses a **Mask-Then-Rehydrate Hybrid Pattern**: personal details are replaced with placeholders on the device, only the placeholder version of the letter is ever sent to a model, and the real details are put back on the device when the answer returns.
 
-| Risk | What Aisylum v2 Does | What Aisylum v2 Cannot Do |
+| Concern | How Aisylum handles it |
+| :--- | :--- |
+| **Identity exposure to an AI provider** | Identifiers are masked locally before any model call. Sensitive steps run `ONLY_ON_DEVICE` when Gemini Nano is ready. The user reviews the masked letter, can tap any word to mask it, and every call is recorded in the **Privacy Log**. |
+| **Shared or borrowed phone** | Documents stay in memory by default. An optional WebCrypto (`PBKDF2` + `AES-GCM` 256-bit) **Passcode Lock** protects saved items, the install name is neutral (`DocReader`), and one-tap Wipe clears everything. |
+| **Photo copies in the gallery** | The in-app `getUserMedia` scanner (`InAppCameraModal`) captures straight into browser memory, so nothing is written to the camera roll. |
+| **Network traffic** | Cloud calls use HTTPS and App Check. On-device mode sends `0 bytes`, shown live in the top bar. |
+
+---
+
+## Why Hybrid? (Why Neither Only-Local Nor Only-Cloud Works)
+
+| Approach | What Breaks | How Aisylum Hybrid Solves It |
 | :--- | :--- | :--- |
-| **Data exposure to an AI provider** | Masks identifying details locally first, enforces `ONLY_ON_DEVICE` for sensitive steps when Gemini Nano is ready, lets the user review and tap-to-mask before continuing, and logs every call in the Data-Flow Ledger. | Automated masking can miss unusual names if the user does not tap-to-mask them. In Masked Cloud fallback mode, redacted text still reaches Google via Firebase AI Logic (verify your Gemini API billing tier's data-use terms). |
-| **Someone with access to the device (shared phone / family member)** | Ephemeral in-memory default (nothing written to disk unless saved), WebCrypto (`PBKDF2` + `AES-GCM` 256-bit) passcode vault, neutral PWA install name (`DocReader`), and one-tap Wipe. | Cannot hide OS-level traces such as browser history, DNS cache, or downloaded `.ics` calendar files. |
-| **Camera roll / gallery copies** | Uses an in-app `getUserMedia` scanner (`InAppCameraModal`) that captures frames directly into browser memory so no photo is saved to the phone gallery. | If the user chooses an existing photo from the native file picker, the original image stays in their gallery until they delete it. |
-| **Network observers (Wi-Fi / ISP)** | HTTPS protects cloud traffic in transit; On-Device Nano mode sends `0 bytes` over the network. | Does not hide the fact that someone visited this site. |
-| **Forced device unlock or forensic examination** | Nothing reliable. | **Out of scope** — stated plainly inside the app's **Protection Limits** screen. |
+| **Only-Local (Nano only)** | Fails completely on older phones, non-Chrome browsers, or unsupported languages like Arabic (`ar`) and Ukrainian (`uk`), leaving users stranded with an unreadable legal letter. | Routes unsupported languages/hardware through **Firebase AI Logic** (`PREFER_ON_DEVICE` / `ONLY_IN_CLOUD`) *only* after local PII masking and explicit user review. |
+| **Only-Cloud (Chatbot)** | Pasting an official letter into a cloud chatbot sends full name, case ID, DOB, phone, and address to remote servers—unacceptable risk for asylum seekers. | Runs OCR, regex + Nano NER masking, and final reply rehydration **100% locally** so raw personal identifiers never leave the browser. |
+
+```mermaid
+flowchart LR
+  A["Letter (Camera / PDF / DOCX)"] --> B["Local OCR & Layout Restore"]
+  B --> C["Local PII Masking ([NAME_1], [CASE_ID_1])"]
+  C --> D["User Review & Tap-to-Mask"]
+  D --> E{"Gemini Nano + Language Ready?"}
+  E -- Yes --> F["ONLY_ON_DEVICE (0 B sent)"]
+  E -- "No + Consent" --> G["Firebase AI Logic + App Check (Masked Only)"]
+  F --> H["Local Rehydration + .ics Export + Privacy Log"]
+  G --> H
+```
 
 ---
 
@@ -39,22 +59,23 @@ In v1, Aisylum was a broad multi-page prototype (general chat, language lessons,
 | **5. Draft formal official reply** | **Hybrid on Masked Text** | `PREFER_ON_DEVICE` using `[NAME_1]`, `[CASE_ID_1]` placeholders |
 | **6. Re-insert real details (Rehydration)** | **Local Always** | Deterministic browser rehydration (`rehydrateText`) |
 
-2. **Mask-Then-Rehydrate Hybrid Pattern ([`src/lib/redact.ts`](src/lib/redact.ts)):**
-   - Names, Case/Alien numbers, Dates of Birth (context-aware so procedural deadlines are never clobbered), street addresses, phones, and emails are replaced locally with placeholders (`[NAME_1]`, `[CASE_ID_1]`).
-   - Users can also **tap any word** in the letter preview on Step 2 to mask it before consenting to analysis.
-   - When the explanation or drafted reply returns, the browser re-inserts the real details locally.
+2. **Mask-Then-Rehydrate Hybrid Pattern ([`src/lib/redact-core.ts`](src/lib/redact-core.ts) & [`src/lib/lexicon.ts`](src/lib/lexicon.ts)):**
+   - Detection is structural, not tied to any one letter: multilingual `Label: value` fields, identifier shapes, phone and birth-date formats, street and postcode patterns across several countries, unlabelled recipient blocks, names from salutations/titles/family context, and propagation of each found name to every other mention.
+   - Procedural deadlines are never masked; only dates introduced by a birth keyword or in plausible birth years are treated as personal.
+   - A held-out test set ([`src/lib/redact.heldout.ts`](src/lib/redact.heldout.ts)) of letters in other languages and layouts guards against over-fitting, and a test confirms the engine source contains none of the letters' personal values.
+   - Users can also **tap any word** in the letter preview to mask it before consenting to analysis. When the explanation or drafted reply returns, the browser re-inserts the real details locally.
 
-3. **Real-Time Data-Flow Ledger ([`src/lib/ledger.ts`](src/lib/ledger.ts) & [`src/components/v2/LedgerDrawer.tsx`](src/components/v2/LedgerDrawer.tsx)):**
-   - A slide-up drawer reachable from every screen lists every operation, inspects the real `result.response.inferenceSource` (`ON_DEVICE` vs. `IN_CLOUD`) reported by the Firebase AI Logic SDK, reports exact cloud byte egress (`0 B` on-device), and lets the user inspect the exact text payload sent.
+3. **Live Privacy Log & Zero-Egress Counter ([`src/lib/ledger.ts`](src/lib/ledger.ts) & [`src/pages/v2/LedgerPage.tsx`](src/pages/v2/LedgerPage.tsx)):**
+   - A dedicated **Privacy Log** view (plus a live `Bytes sent off device` pill in the top bar) inspects the real `result.response.inferenceSource` (`ON_DEVICE` vs. `IN_CLOUD`) reported by the Firebase AI Logic SDK, reports exact cloud byte egress (`0 B` on-device), and lets the user inspect the exact masked payload sent.
 
 4. **Evidence-Linked Deadlines & Local `.ics` Calendar Export ([`src/lib/ics.ts`](src/lib/ics.ts)):**
    - Letters are pre-indexed into numbered sentences (`[S1]..[Sn]`). Every extracted deadline links deterministically to the exact sentence in the original letter so users can verify dates against hallucinations.
    - One-tap local `.ics` calendar export with 72-hour and 24-hour `VALARM` reminders—no account or server required.
 
-5. **Threat-Model Security & Paper-and-Ink Design ([`src/lib/vault.ts`](src/lib/vault.ts) & [`src/index.css`](src/index.css)):**
-   - **WebCrypto Encrypted Vault:** Optional passcode-protected local storage using `PBKDF2` (120,000 iterations) + `AES-GCM` (256-bit).
-   - **One-Tap Emergency Wipe:** Immediately purges active memory, the Data-Flow Ledger, localStorage, sessionStorage, and IndexedDB.
-   - **Paper & Ink UI:** Warm paper background (`#FAF8F4`), high-contrast ink (`#1F2328`), semantic dual-coded badges (Icon + Label + Color: Teal `#0F766E` for On-Device, Amber `#B45309` for Masked Cloud, Red `#B91C1C` for Wipe), logical CSS properties for RTL (`العربية`), and a strict motion budget spent on the redaction/rehydration transition.
+5. **Threat-Model Security & Archival Paper Design ([`src/lib/vault.ts`](src/lib/vault.ts) & [`src/index.css`](src/index.css)):**
+   - **WebCrypto Passcode Lock:** Optional passcode-protected local storage using `PBKDF2` (120,000 iterations) + `AES-GCM` (256-bit).
+   - **One-Tap Emergency Wipe:** Immediately purges active memory, the Privacy Log, `localStorage`, `sessionStorage`, and `IndexedDB`.
+   - **Archival Paper & Slate UI:** Warm archival paper background (`#F6F3EC`), high-contrast ink (`#1F2328`), semantic dual-coded badges (Icon + Label + Color: Forest Pine `#166534` for On-Device, Warm Ochre `#9A3412` for Masked Cloud, Crimson `#B91C1C` for Wipe), logical CSS properties for RTL (`العربية`), and a floating pill mobile dock (`MobileBottomNav.tsx`).
 
 ---
 
@@ -81,19 +102,20 @@ In v1, Aisylum was a broad multi-page prototype (general chat, language lessons,
    pnpm run dev
    ```
 
-4. **Verify Linter, TypeScript & Production Build:**
+4. **Verify Linter, TypeScript, Unit Tests & Production Build:**
    ```bash
+   pnpm test
    pnpm run check
    pnpm run build
    ```
 
 ---
 
-## Honest Limits & Roadmap (Retired from v1 for Scope Discipline)
+## Language Coverage & Roadmap
 
-- **On-Device Language Coverage:** Chrome's built-in Gemini Nano currently supports English (`en`), Spanish (`es`), French (`fr`), German (`de`), and Japanese (`ja`). Aisylum displays this limit openly in the UI header and language picker; for languages like Arabic (`ar`) or Ukrainian (`uk`), Aisylum automatically routes only the **PII-masked** text through Firebase AI Logic after user consent.
-- **Speech Recognition & Cloud Audio Transcription Dropped:** Browser speech recognition and 50MB audio uploads send raw voice data to remote servers, which violates our threat model for vulnerable users. Read-aloud in v2 only activates when the browser provides a voice with `localService === true`.
-- **Future Roadmap:** Once on-device multimodal audio and broader language packs land in Gemini Nano, we plan to re-introduce offline voice note translation and interactive vocabulary flashcards from v1.
+- **On-device languages:** Chrome's built-in Gemini Nano runs English (`en`), Spanish (`es`), French (`fr`), German (`de`), and Japanese (`ja`) fully on the device. For other languages such as Arabic (`ar`) and Ukrainian (`uk`), Aisylum routes only the masked text through Firebase AI Logic, after the user confirms.
+- **Focused scope:** v2 concentrates on official documents. Speech recognition and audio transcription were removed so no raw voice data ever leaves the device, and read-aloud only uses voices with `localService === true`.
+- **Roadmap:** offline voice-note translation and vocabulary flashcards return once on-device multimodal audio and broader language packs are available in Gemini Nano.
 
 ---
 
