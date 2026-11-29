@@ -32,6 +32,7 @@ interface UnderstandRespondStepProps {
   maskedText: string;
   redactionItems: RedactionItem[];
   targetLanguageCode: string;
+  useOnDeviceAI: boolean;
   onBackToReview: () => void;
   onStartOver: () => void;
 }
@@ -41,6 +42,7 @@ export function UnderstandRespondStep({
   maskedText,
   redactionItems,
   targetLanguageCode,
+  useOnDeviceAI,
   onBackToReview,
   onStartOver,
 }: UnderstandRespondStepProps) {
@@ -141,6 +143,7 @@ export function UnderstandRespondStep({
         redactionItems,
         targetLanguageCode,
         userIntentNote,
+        useOnDeviceAI,
       });
       setReplyResult(drafted);
       toast.success("Reply drafted and real details re-inserted locally.");
