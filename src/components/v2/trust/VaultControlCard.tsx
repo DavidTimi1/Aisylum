@@ -36,7 +36,7 @@ export function VaultControlCard({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentSnapshot) {
-      toast.error("Load a letter first before saving to the vault.");
+      toast.error("Load a document first before locking it.");
       return;
     }
     try {
@@ -45,7 +45,7 @@ export function VaultControlCard({
       setPasscode("");
       toast.success("Encrypted with AES-GCM 256-bit and saved locally.");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save vault.");
+      toast.error(err instanceof Error ? err.message : "Failed to save lock.");
     }
   };
 
@@ -69,12 +69,12 @@ export function VaultControlCard({
 
   return (
     <div className="space-y-5">
-      {/* WebCrypto Passcode Vault */}
+      {/* WebCrypto Passcode Lock */}
       <div className="p-4 sm:p-5 rounded-xl border border-border bg-card space-y-3.5">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
             <Lock className="w-4 h-4 text-[var(--local-teal)]" />
-            <span>Encrypted Device Vault (AES-GCM 256-bit)</span>
+            <span>Passcode Lock (AES-GCM 256-bit)</span>
           </h3>
           {vaultExists && (
             <button
@@ -82,11 +82,11 @@ export function VaultControlCard({
               onClick={() => {
                 clearEncryptedVault();
                 setVaultExists(false);
-                toast.success("Encrypted vault cleared.");
+                toast.success("Passcode lock cleared.");
               }}
               className="text-xs font-semibold text-[var(--danger-red)] hover:underline cursor-pointer"
             >
-              Delete Vault
+              Remove Lock
             </button>
           )}
         </div>
