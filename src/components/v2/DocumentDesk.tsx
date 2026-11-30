@@ -451,9 +451,13 @@ export function DocumentDesk() {
                   canRunStrictlyLocal={canRunStrictlyLocal}
                   targetLanguageCode={targetLanguage}
                   isAnalyzing={Boolean(analyzingDocIds[activeDoc.id])}
+                  hasAnalysis={Boolean(activeDoc.analysis)}
                   onToggleItem={handleToggleRedactionItem}
                   onAddCustomRedaction={handleAddCustomRedaction}
                   onBack={() => selectDocument(null)}
+                  onReturnToSummary={() =>
+                    updateDocument(activeDoc.id, { step: 3 })
+                  }
                   onContinueAnalyze={handleAnalyzeDocument}
                 />
               )}
