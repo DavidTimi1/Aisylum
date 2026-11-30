@@ -262,14 +262,14 @@ export async function analyzeMaskedLetter(options: {
     ],
   };
 
-  const systemInstruction = `You are Aisylum, a careful official-document assistant helping someone understand an important letter or notice (such as university, scholarship, visa/immigration, municipal, housing, tax, banking, or healthcare paperwork) in a language they read comfortably.
-1. Write "senderAuthority", "documentPurpose", "plainSummary", "actionChecklist", each key detail's "label" and "value", and each deadline's "title" and "actionRequired" in clear, calm, plain ${langInfo.englishName} (${langInfo.nativeName}).
+  const systemInstruction = `You are Aisylum, a careful official-document assistant helping someone understand an important letter or notice (such as university, scholarship, visa/immigration, municipal, housing, tax, banking, or healthcare paperwork) in ${langInfo.englishName} (${langInfo.nativeName}).
+1. LANGUAGE RULE (CRITICAL): Translate and write ALL output text — "senderAuthority", "documentPurpose", "plainSummary", "actionChecklist", each key detail's "label" and "value", and each deadline's "title" and "actionRequired" — STRICTLY in ${langInfo.englishName} (${langInfo.nativeName}), even if the source document is written in a different language. Do NOT reply in the document's original language unless it is already ${langInfo.englishName}.
 2. Keep any masked placeholders like [NAME_1] or [CASE_ID_1] intact when referencing them so the user's device can restore them locally.
 3. Extract only concrete, important facts that actually appear in the document into "keyDetails" — such as fees or stipend amounts ("amount"), required documents or certificates ("document"), offices, rooms, or portals ("location"), reference/account/registration numbers ("reference"), phone/email/submission channels ("contact"), and key rules, conditions, or consequences ("requirement"). Link every item to the exact sentence tag (e.g. "S4") in "sourceSentenceId". STRICT: Completely omit any category or detail that is not present in the document — never include items with empty values, "None", "N/A", "Not mentioned", or similar placeholders.
 4. For every deadline, appointment, or required date in the document, add it to "deadlines" with "dueDateISO" in YYYY-MM-DD format, "sourceSentenceId" set to the exact sentence tag (e.g. "S8"), and the source sentence copied into "verbatimQuote". If the document has no deadlines, return an empty array [].
 5. Respond ONLY with valid JSON matching the requested schema.`;
 
-  const prompt = `Analyze this numbered, privacy-masked official document and return the JSON response in ${langInfo.englishName}:\n\n${numberedTranscript}`;
+  const prompt = `Analyze this numbered, privacy-masked official document:\n\n${numberedTranscript}\n\nREMINDER: Write EVERY JSON field value (except "verbatimQuote" and masked placeholders) strictly in ${langInfo.englishName} (${langInfo.nativeName}). Return ONLY valid JSON.`;
 
   const res = await runHybridInference({
     mode: policyMode,

@@ -68,7 +68,9 @@ export function DocumentDesk() {
 
   // Processing flags
   const [isProcessingRedaction, setIsProcessingRedaction] = useState(false);
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [analyzingDocIds, setAnalyzingDocIds] = useState<
+    Record<string, boolean>
+  >({});
 
   const ledgerEntries = useLedgerStore((s) => s.entries);
   const clearLedger = useLedgerStore((s) => s.clearLedger);
@@ -183,7 +185,8 @@ export function DocumentDesk() {
 
   const handleAnalyzeDocument = async (allowMaskedCloud: boolean) => {
     if (!activeDoc) return;
-    setIsAnalyzing(true);
+    const docId = activeDoc.id;
+    setAnalyzingDocIds((prev) => ({ ...prev, [docId]: true }));
     try {
       const res = await analyzeMaskedLetter({
         maskedText: activeDoc.maskedText,
@@ -192,7 +195,7 @@ export function DocumentDesk() {
         allowMaskedCloud,
         useOnDeviceAI,
       });
-      updateDocument(activeDoc.id, {
+      updateDocument(docId, {
         analysis: res,
         step: 3,
       });
@@ -202,7 +205,11 @@ export function DocumentDesk() {
         err instanceof Error ? err.message : "Failed to analyze document."
       );
     } finally {
-      setIsAnalyzing(false);
+      setAnalyzingDocIds((prev) => {
+        const next = { ...prev };
+        delete next[docId];
+        return next;
+      });
     }
   };
 
@@ -443,7 +450,7 @@ export function DocumentDesk() {
                   usedNanoPass={activeDoc.usedNanoPass}
                   canRunStrictlyLocal={canRunStrictlyLocal}
                   targetLanguageCode={targetLanguage}
-                  isAnalyzing={isAnalyzing}
+                  isAnalyzing={Boolean(analyzingDocIds[activeDoc.id])}
                   onToggleItem={handleToggleRedactionItem}
                   onAddCustomRedaction={handleAddCustomRedaction}
                   onBack={() => selectDocument(null)}
