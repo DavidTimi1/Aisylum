@@ -84,10 +84,28 @@ export interface ExtractedDeadline {
   verbatimQuote: string;
 }
 
+export type KeyDetailCategory =
+  | "amount"
+  | "document"
+  | "location"
+  | "reference"
+  | "contact"
+  | "requirement"
+  | "other";
+
+export interface ExtractedKeyDetail {
+  id: string;
+  category: KeyDetailCategory;
+  label: string;
+  value: string;
+  sourceSentenceId: string; // e.g., "S4"
+}
+
 export interface LetterAnalysisResult {
   senderAuthority: string;
   documentPurpose: string;
   plainSummary: string;
+  keyDetails: ExtractedKeyDetail[];
   deadlines: ExtractedDeadline[];
   actionChecklist: string[];
   sentences: IndexedSentence[];
@@ -178,6 +196,30 @@ export async function analyzeMaskedLetter(options: {
       senderAuthority: { type: "string" },
       documentPurpose: { type: "string" },
       plainSummary: { type: "string" },
+      keyDetails: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            category: {
+              type: "string",
+              enum: [
+                "amount",
+                "document",
+                "location",
+                "reference",
+                "contact",
+                "requirement",
+                "other",
+              ],
+            },
+            label: { type: "string" },
+            value: { type: "string" },
+            sourceSentenceId: { type: "string" },
+          },
+          required: ["category", "label", "value", "sourceSentenceId"],
+        },
+      },
       deadlines: {
         type: "array",
         items: {
@@ -214,18 +256,20 @@ export async function analyzeMaskedLetter(options: {
       "senderAuthority",
       "documentPurpose",
       "plainSummary",
+      "keyDetails",
       "deadlines",
       "actionChecklist",
     ],
   };
 
-  const systemInstruction = `You are Aisylum, a careful legal-aid document assistant helping a stressed recipient understand an official government, asylum, housing, or healthcare letter.
-1. Write "senderAuthority", "documentPurpose", "plainSummary", "actionChecklist", and each deadline's "title" and "actionRequired" in clear, calm, plain ${langInfo.englishName} (${langInfo.nativeName}).
-2. Keep any masked placeholders like [NAME_1] or [CASE_ID_1] intact when referencing them.
-3. For every deadline or required date in the letter, set "dueDateISO" to YYYY-MM-DD format, set "sourceSentenceId" to the exact sentence tag (e.g. "S8") where that deadline appears in the numbered transcript, and copy the sentence into "verbatimQuote".
-4. Respond ONLY with valid JSON matching the requested schema.`;
+  const systemInstruction = `You are Aisylum, a careful official-document assistant helping someone understand an important letter or notice (such as university, scholarship, visa/immigration, municipal, housing, tax, banking, or healthcare paperwork) in a language they read comfortably.
+1. Write "senderAuthority", "documentPurpose", "plainSummary", "actionChecklist", each key detail's "label" and "value", and each deadline's "title" and "actionRequired" in clear, calm, plain ${langInfo.englishName} (${langInfo.nativeName}).
+2. Keep any masked placeholders like [NAME_1] or [CASE_ID_1] intact when referencing them so the user's device can restore them locally.
+3. Extract only concrete, important facts that actually appear in the document into "keyDetails" — such as fees or stipend amounts ("amount"), required documents or certificates ("document"), offices, rooms, or portals ("location"), reference/account/registration numbers ("reference"), phone/email/submission channels ("contact"), and key rules, conditions, or consequences ("requirement"). Link every item to the exact sentence tag (e.g. "S4") in "sourceSentenceId". STRICT: Completely omit any category or detail that is not present in the document — never include items with empty values, "None", "N/A", "Not mentioned", or similar placeholders.
+4. For every deadline, appointment, or required date in the document, add it to "deadlines" with "dueDateISO" in YYYY-MM-DD format, "sourceSentenceId" set to the exact sentence tag (e.g. "S8"), and the source sentence copied into "verbatimQuote". If the document has no deadlines, return an empty array [].
+5. Respond ONLY with valid JSON matching the requested schema.`;
 
-  const prompt = `Analyze this numbered, privacy-masked official letter and return the JSON response in ${langInfo.englishName}:\n\n${numberedTranscript}`;
+  const prompt = `Analyze this numbered, privacy-masked official document and return the JSON response in ${langInfo.englishName}:\n\n${numberedTranscript}`;
 
   const res = await runHybridInference({
     mode: policyMode,
@@ -245,7 +289,7 @@ export async function analyzeMaskedLetter(options: {
       : 0;
 
   useLedgerStore.getState().addEntry({
-    step: "Explain the document and find deadlines",
+    step: "Explain the document and extract key details",
     policyMode,
     inferenceSource,
     modelName: modelUsed,
@@ -271,6 +315,12 @@ export async function analyzeMaskedLetter(options: {
       senderAuthority?: string;
       documentPurpose?: string;
       plainSummary?: string;
+      keyDetails?: Array<{
+        category?: KeyDetailCategory;
+        label?: string;
+        value?: string;
+        sourceSentenceId?: string;
+      }>;
       deadlines?: Array<{
         title?: string;
         dueDateISO?: string;
@@ -282,6 +332,47 @@ export async function analyzeMaskedLetter(options: {
       }>;
       actionChecklist?: string[];
     };
+
+    const validCategories: KeyDetailCategory[] = [
+      "amount",
+      "document",
+      "location",
+      "reference",
+      "contact",
+      "requirement",
+      "other",
+    ];
+
+    const EMPTY_DETAIL_VALUE_RE =
+      /^(?:none|n\/a|na|null|undefined|nil|no|not\s+(?:applicable|available|mentioned|specified|stated|provided|listed|found|given)|none\s+(?:mentioned|specified|stated|provided|listed|required|applicable)|keine(?:\s+angabe)?|nicht\s+angegeben|entfällt|aucun(?:e)?|non\s+(?:spécifié|mentionné|applicable)|ningun[oa]|no\s+(?:especificado|aplicable|mencionado)|brak|nie\s+dotyczy|[-—–_.]+)$/i;
+
+    const isMeaningfulDetail = (text: string | undefined): boolean => {
+      const cleaned = (text || "").trim().replace(/[.!?]+$/, "").trim();
+      return cleaned.length > 0 && !EMPTY_DETAIL_VALUE_RE.test(cleaned);
+    };
+
+    const keyDetails: ExtractedKeyDetail[] = (parsed.keyDetails || [])
+      .filter((k) => isMeaningfulDetail(k.label) && isMeaningfulDetail(k.value))
+      .map((k, idx) => {
+        const cleanId = (k.sourceSentenceId || "").replace(/[[\]\s]/g, "");
+        const matchedSentence =
+          sentences.find((s) => s.id.toUpperCase() === cleanId.toUpperCase()) ||
+          sentences[Math.min(idx + 1, sentences.length - 1)];
+        const category = validCategories.includes(
+          k.category as KeyDetailCategory
+        )
+          ? (k.category as KeyDetailCategory)
+          : "other";
+
+        return {
+          id: `kd_${idx}_${Date.now()}`,
+          category,
+          label: rehydrateText((k.label || "").trim(), redactionItems),
+          value: rehydrateText((k.value || "").trim(), redactionItems),
+          sourceSentenceId: matchedSentence ? matchedSentence.id : "S1",
+        };
+      })
+      .filter((k) => isMeaningfulDetail(k.label) && isMeaningfulDetail(k.value));
 
     const deadlines: ExtractedDeadline[] = (parsed.deadlines || []).map(
       (d, idx) => {
@@ -321,13 +412,14 @@ export async function analyzeMaskedLetter(options: {
         redactionItems
       ),
       documentPurpose: rehydrateText(
-        parsed.documentPurpose || "Official Notice Requiring Action",
+        parsed.documentPurpose || "Official Document",
         redactionItems
       ),
       plainSummary: rehydrateText(
         parsed.plainSummary || "",
         redactionItems
       ),
+      keyDetails,
       deadlines,
       actionChecklist: (parsed.actionChecklist || []).map((item) =>
         rehydrateText(item, redactionItems)
@@ -386,15 +478,15 @@ export async function draftMaskedReply(options: {
     .map((i) => `${i.placeholder} (represents ${i.category})`)
     .join(", ");
 
-  const systemInstruction = `You are an official correspondence assistant. Draft a polite, formal, legally clear response letter to the issuing authority.
-- IMPORTANT: Use the exact masked placeholders (${activePlaceholders || "[NAME_1], [CASE_ID_1]"}) in your draft where the applicant's name, case ID, address, phone, or email belong so the user's device can re-insert their real details locally.
-- Write "maskedReplyOfficial" in the official language of the original letter.
-- Write "replyTranslationInUserLang" in ${langInfo.englishName} (${langInfo.nativeName}) so the user knows every word they are signing.
+  const systemInstruction = `You are an official correspondence assistant. Draft a polite, formal, clear response letter to the issuing institution or office (such as a university, scholarship body, government office, landlord, bank, or healthcare provider).
+- IMPORTANT: Use the exact masked placeholders (${activePlaceholders || "[NAME_1], [CASE_ID_1]"}) in your draft where the recipient's name, reference/case ID, address, phone, or email belong so the user's device can re-insert their real details locally.
+- Write "maskedReplyOfficial" in the official language of the original document.
+- Write "replyTranslationInUserLang" in ${langInfo.englishName} (${langInfo.nativeName}) so the user knows every word they are sending.
 - Respond ONLY with valid JSON.`;
 
-  const prompt = `Original Masked Letter:\n${maskedText}\n\nUser's situation / intent to include in the reply:\n${
+  const prompt = `Original Masked Document:\n${maskedText}\n\nUser's situation / intent to include in the reply:\n${
     userIntentNote.trim() ||
-    "Confirm receipt of the letter, confirm attendance/compliance with all stated deadlines, and reference my case number."
+    "Confirm receipt of the document, acknowledge any stated requirements or deadlines, and reference my file or registration number."
   }`;
 
   const res = await runHybridInference({

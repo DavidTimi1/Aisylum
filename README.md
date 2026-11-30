@@ -1,14 +1,14 @@
-# Aisylum v2 — Private Hybrid-AI Official Letter Reader
+# Aisylum v2 — Private Hybrid-AI Official Document Reader
 
 > **Built for `#BuildHybridAI` 2026** · Powered by **Firebase AI Logic** (`@firebase/ai` & `@firebase/app-check`), **Gemini Nano** (On-Device), and **Gemini 3.8 Flash** (Masked Cloud Fallback).
 
-**Aisylum does one high-stakes job:** when someone receives an official government, asylum, housing, or healthcare letter, Aisylum tells them what it says in their own language, extracts every deadline with a direct evidence link to the source sentence, exports a local `.ics` calendar reminder, and drafts a formal reply—**without their personal identity ever leaving their device.**
+**Aisylum is a private safe haven for high-stakes paperwork.** When anyone living, studying, or resettling abroad—international and scholarship students, expats, newcomers, or asylum seekers—receives an official university, immigration, housing, tax, or healthcare document in an unfamiliar language, Aisylum explains what it says in their own language, extracts key facts and deadlines with direct evidence links to the source sentence, exports local `.ics` calendar reminders, and drafts a formal reply—**without their personal identity ever leaving their device.**
 
 ---
 
 ## Problem Statement
 
-Receiving an official notice in an unfamiliar language with a strict legal deadline is high-stakes. Pasting a name, case number, date of birth, and home address into a cloud chatbot hands that identity data to a third party, and on-device AI alone is not yet available on every phone or for every language.
+Receiving official paperwork in a country whose language you don't yet speak fluently is high-stakes—whether it's a scholarship compliance notice, a residence permit letter, a tax or housing demand, or an immigration hearing. Host institutions rarely translate these notices, and they are packed with sensitive personal data (full name, passport/case/student IDs, date of birth, and home address). Pasting that document into a cloud chatbot hands sensitive identity data to a third party, while on-device AI alone is not yet available on every phone or for every language.
 
 Aisylum uses a **Mask-Then-Rehydrate Hybrid Pattern**: personal details are replaced with placeholders on the device, only the placeholder version of the letter is ever sent to a model, and the real details are put back on the device when the answer returns.
 
@@ -25,8 +25,8 @@ Aisylum uses a **Mask-Then-Rehydrate Hybrid Pattern**: personal details are repl
 
 | Approach | What Breaks | How Aisylum Hybrid Solves It |
 | :--- | :--- | :--- |
-| **Only-Local (Nano only)** | Fails completely on older phones, non-Chrome browsers, or unsupported languages like Arabic (`ar`) and Ukrainian (`uk`), leaving users stranded with an unreadable legal letter. | Routes unsupported languages/hardware through **Firebase AI Logic** (`PREFER_ON_DEVICE` / `ONLY_IN_CLOUD`) *only* after local PII masking and explicit user review. |
-| **Only-Cloud (Chatbot)** | Pasting an official letter into a cloud chatbot sends full name, case ID, DOB, phone, and address to remote servers—unacceptable risk for asylum seekers. | Runs OCR, regex + Nano NER masking, and final reply rehydration **100% locally** so raw personal identifiers never leave the browser. |
+| **Only-Local (Nano only)** | Fails completely on older phones, non-Chrome browsers, or unsupported languages like Arabic (`ar`) and Ukrainian (`uk`), leaving users stranded with an unreadable official notice. | Routes unsupported languages/hardware through **Firebase AI Logic** (`PREFER_ON_DEVICE` / `ONLY_IN_CLOUD`) *only* after local PII masking and explicit user review. |
+| **Only-Cloud (Chatbot)** | Pasting an official document into a cloud chatbot sends full name, ID numbers, DOB, phone, and address to remote servers—an unacceptable privacy risk for sensitive legal, academic, and personal records. | Runs OCR, regex + Nano NER masking, and final reply rehydration **100% locally** so raw personal identifiers never leave the browser. |
 
 ```mermaid
 flowchart LR
@@ -68,8 +68,8 @@ In v1, Aisylum was a broad multi-page prototype (general chat, language lessons,
 3. **Live Privacy Log & Zero-Egress Counter ([`src/lib/ledger.ts`](src/lib/ledger.ts) & [`src/pages/v2/LedgerPage.tsx`](src/pages/v2/LedgerPage.tsx)):**
    - A dedicated **Privacy Log** view (plus a live `Bytes sent off device` pill in the top bar) inspects the real `result.response.inferenceSource` (`ON_DEVICE` vs. `IN_CLOUD`) reported by the Firebase AI Logic SDK, reports exact cloud byte egress (`0 B` on-device), and lets the user inspect the exact masked payload sent.
 
-4. **Evidence-Linked Deadlines & Local `.ics` Calendar Export ([`src/lib/ics.ts`](src/lib/ics.ts)):**
-   - Letters are pre-indexed into numbered sentences (`[S1]..[Sn]`). Every extracted deadline links deterministically to the exact sentence in the original letter so users can verify dates against hallucinations.
+4. **Evidence-Linked Key Details, Deadlines & Local `.ics` Export ([`src/lib/ics.ts`](src/lib/ics.ts)):**
+   - Documents are pre-indexed into numbered sentences (`[S1]..[Sn]`). Every extracted key detail (amounts/fees, required paperwork, offices/portals, reference numbers, conditions) and deadline links deterministically to the exact sentence in the original document so users can verify facts against hallucinations.
    - One-tap local `.ics` calendar export with 72-hour and 24-hour `VALARM` reminders—no account or server required.
 
 5. **Threat-Model Security & Archival Paper Design ([`src/lib/vault.ts`](src/lib/vault.ts) & [`src/index.css`](src/index.css)):**
