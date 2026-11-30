@@ -1,3 +1,5 @@
+![Aisylum v2 — Private Hybrid-AI Official Document Reader](./public/banner-v2.jpg)
+
 # Aisylum v2 — Private Hybrid-AI Official Document Reader
 
 > **Built for `#BuildHybridAI` 2026** · Powered by **Firebase AI Logic** (`@firebase/ai` & `@firebase/app-check`), **Gemini Nano** (On-Device), and **Gemini 3.8 Flash** (Masked Cloud Fallback).
