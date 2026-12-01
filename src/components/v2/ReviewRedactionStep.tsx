@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Loader2,
+  RotateCcw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SplitWorkspace } from "@/components/v2/primitives/SplitWorkspace";
@@ -23,9 +24,11 @@ interface ReviewRedactionStepProps {
   canRunStrictlyLocal: boolean;
   targetLanguageCode: string;
   isAnalyzing: boolean;
+  hasAnalysis?: boolean;
   onToggleItem: (id: string) => void;
   onAddCustomRedaction: (term: string, category: RedactionCategory) => void;
   onBack: () => void;
+  onReturnToSummary?: () => void;
   onContinueAnalyze: (allowMaskedCloud: boolean) => void;
 }
 
@@ -37,9 +40,11 @@ export function ReviewRedactionStep({
   canRunStrictlyLocal,
   targetLanguageCode,
   isAnalyzing,
+  hasAnalysis = false,
   onToggleItem,
   onAddCustomRedaction,
   onBack,
+  onReturnToSummary,
   onContinueAnalyze,
 }: ReviewRedactionStepProps) {
   const activeCount = redactionItems.filter((i) => i.enabled).length;
@@ -88,6 +93,19 @@ export function ReviewRedactionStep({
 
             {/* Primary Step Action */}
             <div className="flex flex-col gap-2.5 pt-1">
+              {hasAnalysis && onReturnToSummary && (
+                <Button
+                  type="button"
+                  size="lg"
+                  disabled={isAnalyzing}
+                  onClick={onReturnToSummary}
+                  className="w-full bg-foreground text-background hover:bg-foreground/90 font-semibold"
+                >
+                  View Existing Summary
+                  <ArrowRight className="w-4 h-4 ms-2" />
+                </Button>
+              )}
+
               {canRunStrictlyLocal ? (
                 <Button
                   type="button"
@@ -99,12 +117,17 @@ export function ReviewRedactionStep({
                   {isAnalyzing ? (
                     <>
                       <Loader2 className="w-4 h-4 me-2 animate-spin" />
-                      Analyzing Locally...
+                      {hasAnalysis ? "Regenerating Locally..." : "Analyzing Locally..."}
+                    </>
+                  ) : hasAnalysis ? (
+                    <>
+                      <RotateCcw className="w-4 h-4 me-2" />
+                      Regenerate On-Device (0 B)
                     </>
                   ) : (
                     <>
                       <ShieldCheck className="w-4 h-4 me-2" />
-                      Analyze On-Device (0 Bytes)
+                      Analyze On-Device (0 B)
                       <ArrowRight className="w-4 h-4 ms-2" />
                     </>
                   )}
@@ -120,7 +143,14 @@ export function ReviewRedactionStep({
                   {isAnalyzing ? (
                     <>
                       <Loader2 className="w-4 h-4 me-2 animate-spin" />
-                      Analyzing Masked Text...
+                      {hasAnalysis
+                        ? "Regenerating Masked Text..."
+                        : "Analyzing Masked Text..."}
+                    </>
+                  ) : hasAnalysis ? (
+                    <>
+                      <RotateCcw className="w-4 h-4 me-2" />
+                      Regenerate Masked Analysis
                     </>
                   ) : (
                     <>

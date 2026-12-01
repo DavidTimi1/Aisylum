@@ -7,6 +7,13 @@ import {
   VolumeX,
   ArrowLeft,
   Scale,
+  Coins,
+  FileText,
+  MapPin,
+  Hash,
+  Phone,
+  ClipboardCheck,
+  Info,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MarkdownText } from "@/components/ui/markdown-text";
@@ -21,11 +28,32 @@ import {
   getLanguageInfo,
   type DraftReplyResult,
   type ExtractedDeadline,
+  type KeyDetailCategory,
   type LetterAnalysisResult,
 } from "@/lib/router";
 import type { RedactionItem } from "@/lib/redact";
 import { downloadICSFile } from "@/lib/ics";
 import { toast } from "sonner";
+
+function KeyDetailIcon({ category }: { category: KeyDetailCategory }) {
+  const cls = "w-4 h-4 text-[var(--local-teal)] shrink-0 mt-0.5";
+  switch (category) {
+    case "amount":
+      return <Coins className={cls} />;
+    case "document":
+      return <FileText className={cls} />;
+    case "location":
+      return <MapPin className={cls} />;
+    case "reference":
+      return <Hash className={cls} />;
+    case "contact":
+      return <Phone className={cls} />;
+    case "requirement":
+      return <ClipboardCheck className={cls} />;
+    default:
+      return <Info className={cls} />;
+  }
+}
 
 interface UnderstandRespondStepProps {
   analysis: LetterAnalysisResult;
@@ -48,7 +76,11 @@ export function UnderstandRespondStep({
 }: UnderstandRespondStepProps) {
   const [highlightedSentenceId, setHighlightedSentenceId] = useState<
     string | null
-  >(analysis.deadlines[0]?.sourceSentenceId || null);
+  >(
+    analysis.deadlines[0]?.sourceSentenceId ||
+      analysis.keyDetails?.[0]?.sourceSentenceId ||
+      null
+  );
   const [checkedActions, setCheckedActions] = useState<Record<number, boolean>>(
     {}
   );
@@ -262,6 +294,51 @@ export function UnderstandRespondStep({
                 <MarkdownText content={analysis.plainSummary} />
               </div>
             </section>
+
+            {/* Key Facts & Extracted Details */}
+            {(analysis.keyDetails?.length ?? 0) > 0 && (
+              <section className="p-5 sm:p-6 rounded-2xl border border-border bg-card space-y-3">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Key Details ({analysis.keyDetails.length})
+                </h2>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {analysis.keyDetails.map((detail) => {
+                    const isSelected =
+                      highlightedSentenceId === detail.sourceSentenceId;
+                    return (
+                      <button
+                        key={detail.id}
+                        type="button"
+                        onClick={() =>
+                          setHighlightedSentenceId(detail.sourceSentenceId)
+                        }
+                        className={`state-transition text-start p-3 rounded-xl border cursor-pointer flex items-start gap-2.5 ${
+                          isSelected
+                            ? "border-[var(--local-teal)] bg-[var(--local-teal-bg)]/40"
+                            : "border-border bg-secondary/30 hover:bg-secondary/60"
+                        }`}
+                      >
+                        <KeyDetailIcon category={detail.category} />
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-muted-foreground truncate">
+                              {detail.label}
+                            </span>
+                            <span className="font-mono text-[10px] font-bold text-[var(--local-teal)] shrink-0">
+                              [{detail.sourceSentenceId}]
+                            </span>
+                          </div>
+                          <div className="text-sm font-medium text-foreground break-words">
+                            {detail.value}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
 
             {/* Evidence-Linked Deadlines */}
             <section className="space-y-3">
